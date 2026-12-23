@@ -117,7 +117,7 @@ function openPayForm(students, month, student) {
       <div class="field" style="flex:1"><label>المبلغ المطلوب</label><input class="input mono" id="p_gross" inputmode="numeric" value=""></div>
     </div>
     <div class="row" style="gap:12px">
-      <div class="field" style="flex:1"><label>خصم (ج.م)</label><input class="input mono" id="p_disc" inputmode="numeric" value="0"></div>
+      <div class="field" style="flex:1"><label>خصم (ج.م)</label><input class="input mono" id="p_disc" inputmode="numeric" value="" placeholder="0"></div>
       <div class="field" style="flex:1"><label>طريقة الدفع</label><select class="input" id="p_method">
         <option value="cash">كاش</option><option value="instapay">إنستاباي</option><option value="wallet">محفظة إلكترونية</option><option value="bank">تحويل بنكي</option></select></div>
     </div>
@@ -249,7 +249,7 @@ window.VIEWS.cash = async function (main) {
         $('#cashResult').innerHTML = Number(r.difference) === 0
           ? `<div class="info">تم التقفيل — مطابق تمامًا (${money(r.expected)} ج.م).</div>`
           : `<div class="warn">تم التقفيل بفرق <b>${money(r.difference)}</b> ج.م — اتسجل واتبلغ المالك.</div>`;
-        if (isOwner) { const s = await q(sb.from('cash_sessions').select('*').eq('session_date', date).order('created_at', { ascending: false })); sessions = s; }
+        setTimeout(() => route(), 700);
       } catch (err) { toast(err.message, 'bad'); }
     }
     if (e.target.id === 'addExpense') { openExpenseForm(date); }
