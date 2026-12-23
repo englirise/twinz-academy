@@ -181,9 +181,9 @@ function navItems() {
   items.push({ id: 'groups', label: 'المجموعات', icon: 'groups' });
   if (r === 'owner' || r === 'secretary') {
     items.push({ id: 'money', label: 'التحصيل', icon: 'money' });
-    items.push({ id: 'reports', label: 'التقارير', icon: 'report' });
     items.push({ id: 'cash', label: 'الخزنة', icon: 'cash' });
   }
+  if (r === 'owner') items.push({ id: 'reports', label: 'التقارير', icon: 'report' });
   if (r === 'owner') {
     items.push({ id: 'log', label: 'السجل', icon: 'log' });
     items.push({ id: 'settings', label: 'الإعدادات', icon: 'settings' });
