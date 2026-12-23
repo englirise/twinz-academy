@@ -24,6 +24,8 @@
 }
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
+html{overflow-x:hidden}
+body{overflow-x:hidden; max-width:100vw}
 body{
   font-family:"Cairo",system-ui,-apple-system,"Segoe UI",sans-serif;
   background:var(--bg); color:var(--text);
@@ -108,7 +110,7 @@ select.input{background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://ww
 .avatar{width:34px;height:34px;border-radius:50%;background:var(--gold);color:#2A1E00;display:grid;place-items:center;font-weight:800;font-size:13px;flex:none}
 .side-user b{display:block; font-size:13.5px; line-height:1.2}
 .side-user span{font-size:11.5px; color:#93A6C4}
-.main{flex:1; margin-inline-start:252px; padding:26px 30px 90px; max-width:1180px}
+.main{flex:1; margin-inline-start:252px; padding:26px 30px 90px; max-width:1180px; min-width:0}
 
 .topbar{
   display:none; position:sticky; top:0; z-index:20; background:var(--navy); color:#fff;
@@ -252,14 +254,15 @@ select.input{background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://ww
 .mono{font-family:ui-monospace,Menlo,monospace}
 .right{text-align:end}
 .nowrap{white-space:nowrap}
-.scroll-x{overflow-x:auto}
+.scroll-x{overflow-x:auto; max-width:100%; -webkit-overflow-scrolling:touch}
+.scroll-x .table{min-width:520px}
 .tag-void{text-decoration:line-through; opacity:.6}
 @media(min-width:960px){
   .only-mobile{display:none !important}
 }
 @media(max-width:959px){
   .sidebar{display:none}
-  .main{margin-inline-start:0; padding:16px 14px 96px}
+  .main{margin-inline-start:0; padding:16px 14px 96px; width:100%}
   .topbar{display:flex}
   .bottomnav{display:block}
   .page-head h1{font-size:20px}
