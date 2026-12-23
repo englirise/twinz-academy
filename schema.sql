@@ -1223,9 +1223,10 @@ declare
   v_center uuid := public.my_center_id();
   v_start date;
   v_end date;
-  v_admin boolean := public.is_admin();
+  v_admin boolean := true;
   v_tid uuid := public.my_teacher_id();
 begin
+  if not public.is_owner() then raise exception 'التقارير المالية للمالك بس'; end if;
   if v_center is null then return '{}'::jsonb; end if;
   if p_month is null or p_month !~ '^[0-9]{4}-[0-9]{2}$' then raise exception 'الشهر غير صحيح'; end if;
   v_start := (p_month || '-01')::date;
