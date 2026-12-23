@@ -18,21 +18,29 @@ window.VIEWS.money = async function (main) {
       <button class="btn ghost sm" id="newPay">تسجيل دفعة</button>
     </div>
     <div class="grid stats" id="payStats" style="margin-bottom:16px"></div>
+    <div class="card" style="margin-bottom:14px"><div class="card-head"><h2>متأخرات المجموعات</h2></div>
+      <div class="row" id="groupOverdue" style="padding:12px 16px;gap:8px"></div></div>
     <div class="card"><div class="card-head"><h2>طلاب الشهر</h2><div class="grow"></div><span class="chip" id="payCount"></span></div>
       <div id="payList"><div class="empty">جارٍ التحميل…</div></div></div>
     <div class="card" style="margin-top:18px"><div class="card-head"><h2>آخر الإيصالات</h2><div class="grow"></div>
       <button class="btn ghost sm" id="toggleVoided">${S.cache.showVoided ? 'إخفاء الملغية' : 'إظهار الملغية'}</button></div>
       <div id="receipts"><div class="empty">جارٍ التحميل…</div></div></div>`;
 
-  let students = [], pays = {};
+  let students = [], pays = {}, coverage = {};
   async function load() {
-    const [studs, p] = await Promise.all([
+    const [studs, p, live] = await Promise.all([
       q(sb.from('students').select('id,name,code,group_id,active').eq('active', true).order('name')),
-      q(sb.from('payments').select('*').eq('month', cur))
+      q(sb.from('payments').select('*').eq('month', cur)),
+      q(sb.from('payments').select('student_id,covers_until,paid,receipt_no').eq('voided', false))
     ]);
     students = studs;
     pays = {};
     p.forEach(x => { if (!x.voided) pays[x.student_id] = x; });
+    coverage = {};
+    live.forEach(x => {
+      if (!x.covers_until) return;
+      if (!coverage[x.student_id] || x.covers_until > coverage[x.student_id]) coverage[x.student_id] = x.covers_until;
+    });
     render();
     renderReceipts();
   }
@@ -53,14 +61,38 @@ window.VIEWS.money = async function (main) {
       statCard('students', 'i-navy', 'طلاب الشهر', String(list.length), `${list.length - due} دافع`)
     ].join('');
     $('#payCount').textContent = list.length + ' طالب';
+    // متأخرات لكل مجموعة
+    const today0 = todayISO();
+    const byGroup = {};
+    students.forEach(s => {
+      const cov = coverage[s.id];
+      if (cov && cov >= today0) return;
+      const key = s.group_id || 'none';
+      byGroup[key] = byGroup[key] || { name: gname(s.group_id), n: 0, amount: 0 };
+      byGroup[key].n++;
+      byGroup[key].amount += feeOf(s);
+    });
+    const gsum = Object.values(byGroup);
+    const gEl = $('#groupOverdue');
+    if (gEl) gEl.innerHTML = gsum.length
+      ? gsum.map(g => `<span class="chip red" style="padding:6px 10px">${esc(g.name)}: ${g.n} طالب · ${money(g.amount)} ج.م</span>`).join('')
+      : '<span class="chip green">كل الاشتراكات سارية</span>';
     if (!list.length) { $('#payList').innerHTML = '<div class="empty">مفيش طلاب</div>'; return; }
     $('#payList').innerHTML = `<div class="scroll-x"><table class="table">
-      <thead><tr><th>الطالب</th><th>المجموعة</th><th>الاشتراك</th><th>الحالة</th><th></th></tr></thead>
+      <thead><tr><th>الطالب</th><th>المجموعة</th><th>الاشتراك</th><th>الاشتراك ساري لحد</th><th>دفعة الشهر</th><th></th></tr></thead>
       <tbody>${list.map(s => {
         const p = pays[s.id];
+        const cov = coverage[s.id];
+        const today = todayISO();
+        const warnDate = new Date(Date.now() + (Number(S.settings.expiry_warning_days || 7)) * 864e5).toISOString().slice(0, 10);
+        const covChip = !cov ? '<span class="chip red">منتهي</span>'
+          : cov < today ? `<span class="chip red">منتهي ${esc(cov)}</span>`
+          : cov <= warnDate ? `<span class="chip gold">هينتهي ${esc(cov)}</span>`
+          : `<span class="chip green">ساري لحد ${esc(cov)}</span>`;
         return `<tr><td><b>${esc(s.name)}</b> <span class="code">${esc(s.code)}</span></td>
           <td>${esc(gname(s.group_id))}</td><td class="mono">${money(feeOf(s))}</td>
-          <td>${p ? `<span class="chip green">مدفوع ${money(p.paid)}</span> <span class="small muted">إيصال ${p.receipt_no}</span>` : `<span class="chip red">متأخر</span>`}</td>
+          <td>${covChip}</td>
+          <td>${p ? `<span class="chip green">${money(p.paid)}</span> <span class="small muted">إيصال ${p.receipt_no}</span>` : '<span class="muted small">—</span>'}</td>
           <td class="right nowrap">${p
             ? `${isOwner ? `<button class="btn ghost sm" data-editpay="${p.id}">تعديل</button><button class="btn danger sm" data-void="${p.id}">إلغاء</button>` : ''}`
             : `<button class="btn sm gold" data-pay="${s.id}">تحصيل</button>`}</td></tr>`;
@@ -114,7 +146,12 @@ function openPayForm(students, month, student) {
       </select></div>
     <div class="row" style="gap:12px">
       <div class="field" style="flex:1"><label>الشهر</label><input class="input" id="p_month" value="${month}" placeholder="2026-12"></div>
+      <div class="field" style="flex:1"><label>عدد الشهور</label><select class="input" id="p_months">
+        ${[1,2,3,4,6,12].map(n => `<option value="${n}">${n} شهر</option>`).join('')}</select></div>
+    </div>
+    <div class="row" style="gap:12px">
       <div class="field" style="flex:1"><label>المبلغ المطلوب</label><input class="input mono" id="p_gross" inputmode="numeric" value=""></div>
+      <div class="field" style="flex:1"><label>الاشتراك هيبقى ساري لحد</label><input class="input mono" id="p_until" value="" readonly></div>
     </div>
     <div class="row" style="gap:12px">
       <div class="field" style="flex:1"><label>خصم (ج.م)</label><input class="input mono" id="p_disc" inputmode="numeric" value="" placeholder="0"></div>
@@ -126,13 +163,23 @@ function openPayForm(students, month, student) {
   `, `<button class="btn" id="savePay">تأكيد الدفع</button><button class="btn ghost" data-act="close-modal">إلغاء</button>`);
 
   const sel = $('#p_student');
-  const fillFee = () => {
+  const untilOf = (monthStr, months) => {
+    const [y, m] = String(monthStr).split('-').map(Number);
+    if (!y || !m) return '';
+    const d = new Date(y, m - 1 + Number(months), 0);
+    return d.toISOString().slice(0, 10);
+  };
+  const refresh = () => {
     const s = active.find(x => x.id === sel.value);
     const g = s ? S.groups.find(x => x.id === s.group_id) : null;
-    if (g && !$('#p_gross').value) $('#p_gross').value = g.monthly_fee;
+    const months = Number($('#p_months').value || 1);
+    if (g) $('#p_gross').value = Number(g.monthly_fee) * months;
+    $('#p_until').value = untilOf($('#p_month').value.trim(), months);
   };
-  sel.onchange = fillFee;
-  if (student) fillFee();
+  sel.onchange = refresh;
+  $('#p_months').onchange = refresh;
+  $('#p_month').onchange = refresh;
+  refresh();
 
   $('#savePay').onclick = async () => {
     const sid = sel.value;
@@ -142,7 +189,8 @@ function openPayForm(students, month, student) {
     try {
       const res = await callRpc('record_payment', {
         p_student: sid, p_month: $('#p_month').value.trim(), p_gross: gross,
-        p_discount: Number($('#p_disc').value || 0), p_method: $('#p_method').value, p_note: $('#p_note').value || null
+        p_discount: Number($('#p_disc').value || 0), p_method: $('#p_method').value, p_note: $('#p_note').value || null,
+        p_months: Number($('#p_months').value || 1)
       });
       closeModal();
       toast('تم التحصيل — إيصال رقم ' + res.receipt_no, 'ok');
