@@ -2,11 +2,14 @@
 
 function qrDataUrl(text, size = 240) {
   return new Promise((resolve) => {
-    if (!window.QRCode) return resolve(null);
-    const c = document.createElement('canvas');
-    QRCode.toCanvas(c, String(text), { width: size, margin: 1, color: { dark: '#0B1B33', light: '#FFFFFF' } }, (err) => {
-      resolve(err ? null : c.toDataURL('image/png'));
-    });
+    try {
+      if (!window.qrcode) return resolve(null);
+      const qr = window.qrcode(0, 'M');
+      qr.addData(String(text));
+      qr.make();
+      const cells = Math.max(3, Math.round(size / (qr.getModuleCount() + 8)));
+      resolve(qr.createDataURL(cells, cells * 4));
+    } catch (e) { resolve(null); }
   });
 }
 
