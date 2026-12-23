@@ -1013,3 +1013,382 @@ drop policy if exists settings_write on public.settings;
 create policy settings_write on public.settings for all to authenticated
   using (center_id = public.my_center_id() and public.is_owner())
   with check (center_id = public.my_center_id() and public.is_owner());
+
+
+-- ===== المرحلة التانية: اشتراكات + كشف حساب + تقارير =====
+-- ===== المرحلة التانية: اشتراكات + كشف حساب + تقارير =====
+alter table public.payments add column if not exists months_count int not null default 1;
+alter table public.payments add column if not exists covers_until date;
+alter table public.settings add column if not exists expiry_warning_days int not null default 7;
+
+update public.payments
+   set covers_until = (date_trunc('month', (month || '-01')::date) + interval '1 month' - interval '1 day')::date
+ where covers_until is null;
+
+create or replace function public.student_coverage(p_student uuid) returns date
+language sql stable security definer set search_path = public, pg_temp as $$
+  select max(p.covers_until) from public.payments p
+  where p.student_id = p_student and p.voided = false
+$$;
+
+create or replace function public.record_payment(
+  p_student uuid,
+  p_month text,
+  p_gross numeric,
+  p_discount numeric default 0,
+  p_method text default 'cash',
+  p_note text default null,
+  p_months int default 1
+) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_center uuid := public.my_center_id();
+  v_student public.students;
+  v_receipt bigint;
+  v_paid numeric;
+  v_id uuid;
+  v_name text := public.my_name();
+  v_start date;
+  v_until date;
+  v_months int := greatest(coalesce(p_months, 1), 1);
+  v_covered date;
+begin
+  if not public.is_admin() then
+    raise exception 'غير مصرح';
+  end if;
+  select * into v_student from public.students where id = p_student and center_id = v_center;
+  if not found then raise exception 'الطالب غير موجود'; end if;
+  if p_month is null or p_month !~ '^[0-9]{4}-[0-9]{2}$' then raise exception 'الشهر غير صحيح'; end if;
+  if p_gross is null or p_gross < 0 or coalesce(p_discount,0) < 0 then raise exception 'المبلغ غير صحيح'; end if;
+  if coalesce(p_discount,0) > p_gross then raise exception 'الخصم أكبر من المبلغ'; end if;
+
+  v_start := (p_month || '-01')::date;
+  v_until := (v_start + make_interval(months => v_months) - interval '1 day')::date;
+  v_covered := public.student_coverage(p_student);
+  if v_covered is not null and v_covered >= v_until then
+    raise exception 'الطالب متغطي بالفعل لحد %', to_char(v_covered, 'YYYY-MM-DD');
+  end if;
+  if exists (select 1 from public.payments where student_id = p_student and month = p_month and voided = false) then
+    raise exception 'فيه دفعة مسجلة للطالب ده في الشهر ده بالفعل';
+  end if;
+
+  update public.settings set receipt_seq = receipt_seq + 1, updated_at = now()
+   where center_id = v_center returning receipt_seq into v_receipt;
+  if v_receipt is null then
+    insert into public.settings(center_id, receipt_seq) values (v_center, 1001)
+    on conflict (center_id) do update set receipt_seq = public.settings.receipt_seq + 1
+    returning receipt_seq into v_receipt;
+  end if;
+
+  v_paid := p_gross - coalesce(p_discount, 0);
+
+  insert into public.payments(center_id, receipt_no, student_id, group_id, month, gross, discount, paid,
+                              method, note, received_by, received_by_name, months_count, covers_until)
+  values (v_center, v_receipt, p_student, v_student.group_id, p_month, p_gross, coalesce(p_discount,0), v_paid,
+          coalesce(p_method,'cash'), p_note, auth.uid(), v_name, v_months, v_until)
+  returning id into v_id;
+
+  if coalesce(p_discount, 0) > 0 then
+    perform public.raise_alert('discount', 'خصم على دفعة',
+      v_name || ' سجّل خصم ' || p_discount || ' جنيه للطالب ' || v_student.name || ' (إيصال ' || v_receipt || ')',
+      'payments', v_id, jsonb_build_object('receipt_no', v_receipt, 'discount', p_discount, 'paid', v_paid));
+  end if;
+
+  return jsonb_build_object('ok', true, 'id', v_id, 'receipt_no', v_receipt, 'paid', v_paid,
+                            'months', v_months, 'covers_until', v_until);
+end $$;
+
+create or replace function public.owner_dashboard(p_date date default current_date)
+returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  v_center uuid := public.my_center_id();
+  v_month text := to_char(p_date, 'YYYY-MM');
+  v_admin boolean := public.is_admin();
+  v_tid uuid := public.my_teacher_id();
+  v_warn int := coalesce((select expiry_warning_days from public.settings where center_id = public.my_center_id()), 7);
+begin
+  if v_center is null then return '{}'::jsonb; end if;
+  return jsonb_build_object(
+    'students', (select count(*) from public.students s where s.center_id = v_center and s.active
+                 and (v_admin or exists (select 1 from public.groups g where g.id = s.group_id and g.teacher_id = v_tid))),
+    'groups', (select count(*) from public.groups g where g.center_id = v_center and g.active
+               and (v_admin or g.teacher_id = v_tid)),
+    'income_today', (select coalesce(sum(p.paid),0) from public.payments p
+                     where p.center_id = v_center and p.voided = false and (p.paid_at at time zone 'Africa/Cairo')::date = p_date),
+    'expenses_today', (select coalesce(sum(e.amount),0) from public.expenses e
+                       where e.center_id = v_center and e.voided = false and e.spent_on = p_date),
+    'receipts_today', (select count(*) from public.payments p
+                       where p.center_id = v_center and p.voided = false and (p.paid_at at time zone 'Africa/Cairo')::date = p_date),
+    'marked_today', (select count(*) from public.attendance a where a.center_id = v_center and a.session_date = p_date),
+    'present_today', (select count(*) from public.attendance a where a.center_id = v_center and a.session_date = p_date and a.status in ('present','late')),
+    'absent_today', (select count(*) from public.attendance a where a.center_id = v_center and a.session_date = p_date and a.status = 'absent'),
+    'expired_count', (
+      select count(*) from public.students s
+      where s.center_id = v_center and s.active
+        and (v_admin or exists (select 1 from public.groups g where g.id = s.group_id and g.teacher_id = v_tid))
+        and coalesce(public.student_coverage(s.id), '1900-01-01'::date) < p_date
+    ),
+    'expiring_count', (
+      select count(*) from public.students s
+      where s.center_id = v_center and s.active
+        and (v_admin or exists (select 1 from public.groups g where g.id = s.group_id and g.teacher_id = v_tid))
+        and public.student_coverage(s.id) between p_date and p_date + v_warn
+    ),
+    'overdue_count', (
+      select count(*) from public.students s
+      where s.center_id = v_center and s.active
+        and (v_admin or exists (select 1 from public.groups g where g.id = s.group_id and g.teacher_id = v_tid))
+        and coalesce(public.student_coverage(s.id), '1900-01-01'::date) < p_date
+    ),
+    'overdue_amount', (
+      select coalesce(sum(coalesce(g.monthly_fee,0)),0) from public.students s
+      left join public.groups g on g.id = s.group_id
+      where s.center_id = v_center and s.active
+        and (v_admin or exists (select 1 from public.groups g2 where g2.id = s.group_id and g2.teacher_id = v_tid))
+        and coalesce(public.student_coverage(s.id), '1900-01-01'::date) < p_date
+    ),
+    'collected_month', (select coalesce(sum(p.paid),0) from public.payments p
+                        where p.center_id = v_center and p.month = v_month and p.voided = false),
+    'cash_diff_today', (select coalesce(sum(c.difference),0) from public.cash_sessions c
+                        where c.center_id = v_center and c.session_date = p_date),
+    'cash_closed_today', (select count(*) from public.cash_sessions c where c.center_id = v_center and c.session_date = p_date),
+    'alerts_unread', (select count(*) from public.alerts a where a.center_id = v_center and a.read_at is null),
+    'voids_today', (select count(*) from public.payments p
+                    where p.center_id = v_center and p.voided and (p.voided_at at time zone 'Africa/Cairo')::date = p_date),
+    'warning_days', v_warn
+  );
+end $$;
+
+create or replace function public.student_statement(p_student uuid)
+returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  v_center uuid := public.my_center_id();
+  v_s public.students;
+  v_g public.groups;
+  v_payments jsonb;
+  v_paid numeric := 0;
+  v_discount numeric := 0;
+  v_voided numeric := 0;
+  v_covered date;
+  v_expected numeric := 0;
+  v_months int := 0;
+  v_warn int := 7;
+begin
+  select * into v_s from public.students where id = p_student and center_id = v_center;
+  if not found then raise exception 'الطالب غير موجود'; end if;
+  if not (public.is_admin() or public.teacher_owns_student(p_student)) then raise exception 'غير مصرح'; end if;
+  if v_s.group_id is not null then select * into v_g from public.groups where id = v_s.group_id; end if;
+  select coalesce(expiry_warning_days, 7) into v_warn from public.settings where center_id = v_center;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+            'id', p.id, 'receipt_no', p.receipt_no, 'month', p.month, 'months_count', p.months_count,
+            'covers_until', p.covers_until, 'gross', p.gross, 'discount', p.discount, 'paid', p.paid,
+            'method', p.method, 'note', p.note, 'paid_at', p.paid_at, 'received_by_name', p.received_by_name,
+            'voided', p.voided, 'void_reason', p.void_reason, 'voided_at', p.voided_at
+          ) order by p.receipt_no desc), '[]'::jsonb)
+    into v_payments
+    from public.payments p where p.student_id = p_student;
+
+  select coalesce(sum(paid),0), coalesce(sum(discount),0), coalesce(sum(paid) filter (where voided),0)
+    into v_paid, v_discount, v_voided
+    from public.payments where student_id = p_student and voided = false;
+
+  v_covered := public.student_coverage(p_student);
+  v_months := greatest(1, (extract(year from age(date_trunc('month', current_date), date_trunc('month', v_s.joined_at))) * 12
+                     + extract(month from age(date_trunc('month', current_date), date_trunc('month', v_s.joined_at))))::int + 1);
+  v_expected := coalesce(v_g.monthly_fee, 0) * v_months;
+
+  return jsonb_build_object(
+    'student', to_jsonb(v_s),
+    'group', (select to_jsonb(g) from public.groups g where g.id = v_s.group_id),
+    'payments', v_payments,
+    'paid', v_paid,
+    'discounts', v_discount,
+    'voided_total', v_voided,
+    'coverage_until', v_covered,
+    'expected', v_expected,
+    'remaining', greatest(v_expected - v_paid, 0),
+    'months_expected', v_months,
+    'warning_days', v_warn,
+    'today', current_date
+  );
+end $$;
+
+create or replace function public.monthly_report(p_month text)
+returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  v_center uuid := public.my_center_id();
+  v_start date;
+  v_end date;
+  v_admin boolean := public.is_admin();
+  v_tid uuid := public.my_teacher_id();
+begin
+  if v_center is null then return '{}'::jsonb; end if;
+  if p_month is null or p_month !~ '^[0-9]{4}-[0-9]{2}$' then raise exception 'الشهر غير صحيح'; end if;
+  v_start := (p_month || '-01')::date;
+  v_end := (v_start + interval '1 month')::date;
+  return jsonb_build_object(
+    'month', p_month,
+    'income', (select coalesce(sum(p.paid),0) from public.payments p
+               where p.center_id = v_center and p.voided = false
+                 and (p.paid_at at time zone 'Africa/Cairo')::date >= v_start
+                 and (p.paid_at at time zone 'Africa/Cairo')::date < v_end),
+    'expenses', (select coalesce(sum(e.amount),0) from public.expenses e
+                 where e.center_id = v_center and e.voided = false and e.spent_on >= v_start and e.spent_on < v_end),
+    'receipts', (select count(*) from public.payments p
+                 where p.center_id = v_center and p.voided = false
+                   and (p.paid_at at time zone 'Africa/Cairo')::date >= v_start
+                   and (p.paid_at at time zone 'Africa/Cairo')::date < v_end),
+    'discounts', (select coalesce(sum(p.discount),0) from public.payments p
+                  where p.center_id = v_center and p.voided = false
+                    and (p.paid_at at time zone 'Africa/Cairo')::date >= v_start
+                    and (p.paid_at at time zone 'Africa/Cairo')::date < v_end),
+    'voids', (select count(*) from public.payments p
+              where p.center_id = v_center and p.voided
+                and (p.voided_at at time zone 'Africa/Cairo')::date >= v_start
+                and (p.voided_at at time zone 'Africa/Cairo')::date < v_end),
+    'attendance', (select count(*) from public.attendance a where a.center_id = v_center and a.session_date >= v_start and a.session_date < v_end),
+    'groups', coalesce((
+      select jsonb_agg(x order by x->>'name')
+      from (
+        select jsonb_build_object(
+          'id', g.id, 'name', g.name,
+          'students', (select count(*) from public.students s where s.group_id = g.id and s.active),
+          'marked', (select count(*) from public.attendance a where a.group_id = g.id and a.session_date >= v_start and a.session_date < v_end),
+          'present', (select count(*) from public.attendance a where a.group_id = g.id and a.session_date >= v_start and a.session_date < v_end and a.status in ('present','late')),
+          'absent', (select count(*) from public.attendance a where a.group_id = g.id and a.session_date >= v_start and a.session_date < v_end and a.status = 'absent'),
+          'collected', (select coalesce(sum(p.paid),0) from public.payments p
+                        where p.group_id = g.id and p.voided = false
+                          and (p.paid_at at time zone 'Africa/Cairo')::date >= v_start
+                          and (p.paid_at at time zone 'Africa/Cairo')::date < v_end)
+        ) as x
+        from public.groups g
+        where g.center_id = v_center and (v_admin or g.teacher_id = v_tid)
+      ) t
+    ), '[]'::jsonb)
+  );
+end $$;
+
+grant execute on function public.student_coverage(uuid) to authenticated;
+grant execute on function public.record_payment(uuid,text,numeric,numeric,text,text,int) to authenticated;
+grant execute on function public.student_statement(uuid) to authenticated;
+grant execute on function public.monthly_report(text) to authenticated;
+
+
+-- ===== كروت QR + مسح الحضور =====
+-- ===== كروت QR + مسح الحضور =====
+create table if not exists public.scan_log (
+  id uuid primary key default gen_random_uuid(),
+  center_id uuid not null references public.centers(id) on delete cascade,
+  student_id uuid references public.students(id) on delete set null,
+  code text,
+  status text not null,
+  group_id uuid,
+  scanned_by uuid references auth.users(id) on delete set null,
+  scanned_by_name text,
+  device text,
+  created_at timestamptz not null default now()
+);
+create index if not exists scan_log_center_idx on public.scan_log(center_id, created_at desc);
+
+alter table public.scan_log enable row level security;
+drop policy if exists scan_log_read on public.scan_log;
+create policy scan_log_read on public.scan_log for select to authenticated
+  using (center_id = public.my_center_id() and public.is_admin());
+grant select on public.scan_log to authenticated;
+
+create or replace function public.scan_attendance(
+  p_code text,
+  p_device text default null,
+  p_group uuid default null
+) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_center uuid := public.my_center_id();
+  v_s public.students;
+  v_status text;
+  v_today date := (now() at time zone 'Africa/Cairo')::date;
+  v_existing public.attendance;
+  v_name text := public.my_name();
+begin
+  if v_center is null then raise exception 'غير مصرح'; end if;
+  if p_code is null or length(trim(p_code)) = 0 then
+    raise exception 'كود فاضي';
+  end if;
+
+  select * into v_s from public.students
+   where center_id = v_center and code = trim(p_code) limit 1;
+
+  if not found then
+    insert into public.scan_log(center_id, code, status, scanned_by, scanned_by_name, device)
+    values (v_center, trim(p_code), 'not_found', auth.uid(), v_name, p_device);
+    return jsonb_build_object('status', 'not_found', 'code', trim(p_code));
+  end if;
+
+  if not v_s.active then
+    insert into public.scan_log(center_id, student_id, code, status, scanned_by, scanned_by_name, device)
+    values (v_center, v_s.id, v_s.code, 'inactive', auth.uid(), v_name, p_device);
+    return jsonb_build_object('status', 'inactive', 'student', jsonb_build_object('name', v_s.name, 'code', v_s.code));
+  end if;
+
+  if p_group is not null and v_s.group_id is distinct from p_group then
+    insert into public.scan_log(center_id, student_id, code, status, group_id, scanned_by, scanned_by_name, device)
+    values (v_center, v_s.id, v_s.code, 'wrong_group', v_s.group_id, auth.uid(), v_name, p_device);
+    return jsonb_build_object('status', 'wrong_group',
+      'student', jsonb_build_object('name', v_s.name, 'code', v_s.code, 'group_id', v_s.group_id));
+  end if;
+
+  if not public.is_admin() and not public.teacher_owns_group(v_s.group_id) then
+    raise exception 'الطالب مش في مجموعتك';
+  end if;
+
+  select * into v_existing from public.attendance
+   where student_id = v_s.id and session_date = v_today limit 1;
+
+  if found then
+    v_status := 'duplicate';
+  else
+    insert into public.attendance(center_id, student_id, group_id, session_date, status, recorded_by)
+    values (v_center, v_s.id, v_s.group_id, v_today, 'present', auth.uid())
+    on conflict (student_id, session_date) do nothing;
+    v_status := 'ok';
+  end if;
+
+  insert into public.scan_log(center_id, student_id, code, status, group_id, scanned_by, scanned_by_name, device)
+  values (v_center, v_s.id, v_s.code, v_status, v_s.group_id, auth.uid(), v_name, p_device);
+
+  return jsonb_build_object(
+    'status', v_status,
+    'time', to_char(now() at time zone 'Africa/Cairo', 'HH24:MI'),
+    'student', jsonb_build_object('id', v_s.id, 'name', v_s.name, 'code', v_s.code, 'group_id', v_s.group_id),
+    'existing_status', v_existing.status
+  );
+end $$;
+
+create or replace function public.admin_regenerate_code(p_student uuid)
+returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_center uuid := public.my_center_id();
+  v_s public.students;
+  v_new text;
+  v_n int;
+begin
+  if not public.is_owner() then raise exception 'تغيير الكود للمالك بس'; end if;
+  select * into v_s from public.students where id = p_student and center_id = v_center;
+  if not found then raise exception 'الطالب غير موجود'; end if;
+  select coalesce(max(code::int), 1000) + 1 into v_n from public.students
+   where center_id = v_center and code ~ '^[0-9]+$';
+  v_new := v_n::text;
+  update public.students set code = v_new where id = p_student;
+  perform public.raise_alert('code_change', 'تغيير كود طالب',
+    public.my_name() || ' غيّر كود الطالب ' || v_s.name || ' من ' || v_s.code || ' إلى ' || v_new,
+    'students', p_student, jsonb_build_object('from', v_s.code, 'to', v_new));
+  return jsonb_build_object('ok', true, 'code', v_new);
+end $$;
+
+grant execute on function public.scan_attendance(text,text,uuid) to authenticated;
+grant execute on function public.admin_regenerate_code(uuid) to authenticated;
