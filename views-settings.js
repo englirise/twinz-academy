@@ -1,0 +1,262 @@
+/* Twinz Academy — views: الإعدادات + السجل */
+
+window.VIEWS.settings = async function (main) {
+  const tab = S.cache.setTab || 'center';
+  S.cache.setTab = tab;
+  const tabs = [['center', 'السنتر'], ['subjects', 'المواد'], ['teachers', 'المدرسين'], ['staff', 'الحسابات'], ['months', 'الأشهر والأسعار']];
+
+  main.innerHTML = `
+    <div class="page-head"><div class="grow"><h1>الإعدادات</h1><p>كل حاجة تتظبط من هنا — مدرسين، مواد، أسعار، حسابات</p></div></div>
+    <div class="tabs" id="setTabs" style="margin-bottom:16px">${tabs.map(([k, v]) => `<button class="${k === tab ? 'on' : ''}" data-tab="${k}">${v}</button>`).join('')}</div>
+    <div id="setBody"><div class="empty">جارٍ التحميل…</div></div>`;
+
+  main.onclick = async (e) => {
+    const t = e.target.closest('[data-tab]');
+    if (t) { S.cache.setTab = t.dataset.tab; route(); return; }
+    if (e.target.id === 'saveCenter') { await saveCenter(); return; }
+    if (e.target.id === 'addSubject') { addSubject(); return; }
+    if (e.target.id === 'addTeacher') { teacherForm(); return; }
+    if (e.target.id === 'addStaff') { staffForm(); return; }
+    if (e.target.id === 'saveFee') { await saveFee(); return; }
+    if (e.target.id === 'addMonth') { await addMonth(); return; }
+    const ds = e.target.closest('[data-delsubj]');
+    if (ds) { await delSubject(ds.dataset.delsubj); return; }
+    const et = e.target.closest('[data-editteacher]');
+    if (et) { teacherForm(S.teachers.find(x => x.id === et.dataset.editteacher)); return; }
+    const rp = e.target.closest('[data-resetpw]');
+    if (rp) { resetPassword(rp.dataset.resetpw, rp.dataset.name); return; }
+    const st = e.target.closest('[data-toggle-staff]');
+    if (st) { await toggleStaff(st.dataset.toggleStaff, st.dataset.active === '1'); return; }
+    const dm = e.target.closest('[data-delmonth]');
+    if (dm) { await delMonth(dm.dataset.delmonth); return; }
+  };
+
+  const body = $('#setBody');
+
+  if (tab === 'center') {
+    const c = S.center || {};
+    body.innerHTML = `<div class="card pad" style="max-width:620px">
+      <div class="field"><label>اسم السنتر</label><input class="input" id="c_name" value="${esc(c.name || '')}"></div>
+      <div class="field"><label>تليفون السنتر</label><input class="input mono" id="c_phone" value="${esc(c.phone || '')}"></div>
+      <div class="field"><label>العنوان</label><input class="input" id="c_address" value="${esc(c.address || '')}"></div>
+      <button class="btn" id="saveCenter">حفظ</button>
+      <div class="divider"></div>
+      <div class="small muted">الدخول للنظام برقم الموبايل + كلمة المرور. حسابات الموظفين بتتعمل من تاب «الحسابات».</div>
+    </div>`;
+  }
+
+  if (tab === 'subjects') {
+    body.innerHTML = `<div class="card">
+      <div class="card-head"><h2>المواد</h2><div class="grow"></div><button class="btn sm" id="addSubject">+ مادة</button></div>
+      <div class="list">${S.subjects.map(s => `<div class="li">
+        <span class="chip" style="background:${esc(s.color)}18;color:${esc(s.color)}">${esc(s.name)}</span>
+        <div class="spacer"></div>
+        <button class="btn danger sm" data-delsubj="${s.id}">حذف</button></div>`).join('') || '<div class="empty">مفيش مواد</div>'}</div>
+    </div>`;
+  }
+
+  if (tab === 'teachers') {
+    body.innerHTML = `<div class="card">
+      <div class="card-head"><h2>المدرسين</h2><div class="grow"></div><button class="btn sm" id="addTeacher">+ مدرس</button></div>
+      <div class="scroll-x"><table class="table"><thead><tr><th>المدرس</th><th>الموبايل</th><th>النسبة</th><th>المجموعات</th><th></th></tr></thead>
+        <tbody>${S.teachers.map(t => `<tr>
+          <td><b>${esc(t.name)}</b>${t.active ? '' : ' <span class="chip red">موقوف</span>'}</td>
+          <td class="mono">${esc(t.phone || '—')}</td>
+          <td>${Number(t.commission_pct || 0)}%</td>
+          <td>${S.groups.filter(g => g.teacher_id === t.id).length}</td>
+          <td class="right"><button class="btn ghost sm" data-editteacher="${t.id}">تعديل</button></td></tr>`).join('') || '<tr><td colspan="5" class="empty">مفيش مدرسين لسه</td></tr>'}</tbody></table></div>
+      <div class="small muted" style="padding:10px 16px;border-top:1px solid var(--line)">النسبة بتتحسب من الدفعات الفعلية (المرحلة التانية: كشف النسب والتسوية).</div>
+    </div>`;
+  }
+
+  if (tab === 'staff') {
+    body.innerHTML = `<div class="card"><div class="card-head"><h2>حسابات الموظفين</h2><div class="grow"></div><button class="btn sm" id="addStaff">+ حساب</button></div>
+      <div id="staffList"><div class="empty">جارٍ التحميل…</div></div></div>`;
+    const staff = await q(sb.from('profiles').select('*').order('created_at'));
+    $('#staffList').innerHTML = `<div class="scroll-x"><table class="table">
+      <thead><tr><th>الاسم</th><th>الموبايل</th><th>الدور</th><th>الحالة</th><th></th></tr></thead>
+      <tbody>${staff.map(p => `<tr><td><b>${esc(p.full_name)}</b></td><td class="mono">${esc(p.phone || '')}</td>
+        <td><span class="chip ${p.role === 'owner' ? 'gold' : p.role === 'teacher' ? 'blue' : ''}">${ROLE_LABEL[p.role] || p.role}</span></td>
+        <td>${p.active ? '<span class="chip green">نشط</span>' : '<span class="chip red">موقوف</span>'}</td>
+        <td class="right nowrap">
+          <button class="btn ghost sm" data-resetpw="${p.id}" data-name="${esc(p.full_name)}">كلمة مرور</button>
+          ${p.id === S.me.id ? '' : `<button class="btn ${p.active ? 'danger' : 'ghost'} sm" data-toggle-staff="${p.id}" data-active="${p.active ? 1 : 0}">${p.active ? 'إيقاف' : 'تفعيل'}</button>`}
+        </td></tr>`).join('')}</tbody></table></div>`;
+  }
+
+  if (tab === 'months') {
+    const months = S.settings.months || [];
+    body.innerHTML = `<div class="card pad" style="max-width:640px">
+      <div class="field"><label>السعر الافتراضي للاشتراك الشهري (ج.م)</label>
+        <input class="input mono" id="s_fee" inputmode="numeric" value="${S.settings.default_fee || 0}"></div>
+      <button class="btn sm" id="saveFee">حفظ السعر</button>
+      <div class="divider"></div>
+      <div class="row" style="justify-content:space-between"><b>أشهر الاشتراك</b><button class="btn ghost sm" id="addMonth">+ شهر</button></div>
+      <div class="row tight" style="margin-top:10px">${months.map(m => `<span class="chip gold" style="padding:6px 10px">${monthLabel(m)}
+        <button data-delmonth="${m}" style="border:none;background:none;cursor:pointer;color:#8A6410;font-weight:800">×</button></span>`).join('') || '<span class="muted small">مفيش أشهر</span>'}</div>
+    </div>`;
+  }
+
+  async function saveCenter() {
+    const payload = { name: $('#c_name').value.trim(), phone: $('#c_phone').value.trim(), address: $('#c_address').value.trim() };
+    if (!payload.name) return toast('اكتب اسم السنتر', 'bad');
+    const { error } = await sb.from('centers').update(payload).eq('id', S.center.id);
+    if (error) return toast(error.message, 'bad');
+    S.center = { ...S.center, ...payload };
+    toast('تم الحفظ', 'ok'); renderShell();
+  }
+  function addSubject() {
+    openModal('إضافة مادة', `<div class="field"><label>اسم المادة</label><input class="input" id="subj_name" placeholder="مثال: لغة فرنسية"></div>
+      <div class="field"><label>اللون</label><input type="color" class="input" id="subj_color" value="#1D4ED8" style="height:44px;padding:4px"></div>`,
+      `<button class="btn" id="saveSubj">حفظ</button><button class="btn ghost" data-act="close-modal">إلغاء</button>`);
+    $('#saveSubj').onclick = async () => {
+      const name = $('#subj_name').value.trim();
+      if (!name) return toast('اكتب اسم المادة', 'bad');
+      const { error } = await sb.from('subjects').insert({ center_id: S.me.center_id, name, color: $('#subj_color').value, sort_order: S.subjects.length + 1 });
+      if (error) return toast(error.message, 'bad');
+      closeModal(); await loadRefs(); route();
+    };
+  }
+  async function delSubject(id) {
+    confirmDlg('حذف مادة', 'حذف المادة؟ المجموعات المرتبطة بيها هتفضل موجودة بدون مادة.', 'حذف', async () => {
+      const { error } = await sb.from('subjects').delete().eq('id', id);
+      if (error) return toast(error.message, 'bad');
+      await loadRefs(); route();
+    }, true);
+  }
+  function teacherForm(t) {
+    openModal(t ? 'تعديل مدرس' : 'إضافة مدرس', `
+      <div class="field"><label>اسم المدرس *</label><input class="input" id="t_name" value="${esc(t ? t.name : '')}"></div>
+      <div class="row" style="gap:12px">
+        <div class="field" style="flex:1"><label>الموبايل</label><input class="input mono" id="t_phone" value="${esc(t ? t.phone : '')}"></div>
+        <div class="field" style="flex:1"><label>نسبته %</label><input class="input mono" id="t_comm" inputmode="numeric" value="${t ? t.commission_pct : 0}"></div>
+      </div>
+      ${t ? `<div class="field"><label>الحالة</label><select class="input" id="t_active"><option value="1" ${t.active ? 'selected' : ''}>نشط</option><option value="0" ${!t.active ? 'selected' : ''}>موقوف</option></select></div>` : ''}
+    `, `<button class="btn" id="saveTeacher">حفظ</button><button class="btn ghost" data-act="close-modal">إلغاء</button>`);
+    $('#saveTeacher').onclick = async () => {
+      const payload = { center_id: S.me.center_id, name: $('#t_name').value.trim(), phone: normPhone($('#t_phone').value) || null, commission_pct: Number($('#t_comm').value || 0) };
+      if (!payload.name) return toast('اكتب اسم المدرس', 'bad');
+      if (t) payload.active = $('#t_active').value === '1';
+      const res = t ? await sb.from('teachers').update(payload).eq('id', t.id) : await sb.from('teachers').insert(payload);
+      if (res.error) return toast(res.error.message, 'bad');
+      closeModal(); await loadRefs(); route();
+    };
+  }
+  function staffForm() {
+    openModal('إضافة حساب موظف', `
+      <div class="field"><label>الاسم *</label><input class="input" id="st_name"></div>
+      <div class="row" style="gap:12px">
+        <div class="field" style="flex:1"><label>الموبايل (للدخول) *</label><input class="input mono" id="st_phone" inputmode="numeric" placeholder="01xxxxxxxxx"></div>
+        <div class="field" style="flex:1"><label>الدور</label><select class="input" id="st_role">
+          <option value="secretary">سكرتير</option><option value="teacher">مدرس</option><option value="owner">مالك</option></select></div>
+      </div>
+      <div class="field" id="st_teacherWrap" style="display:none"><label>المدرس المرتبط</label><select class="input" id="st_teacher">
+        <option value="">—</option>${S.teachers.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select></div>
+      <div class="field"><label>كلمة المرور * (6 أحرف على الأقل)</label><input class="input" id="st_pass" type="text" placeholder="كلمة مرور مؤقتة"></div>
+      <div class="info">الموظف يقدر يغيّر كلمة المرور بعدين لو المالك عملها له من جديد. السكرتير مش بيقدر يحذف ولا يغيّر أسعار.</div>
+    `, `<button class="btn" id="saveStaff">إنشاء الحساب</button><button class="btn ghost" data-act="close-modal">إلغاء</button>`);
+    $('#st_role').onchange = (e) => { $('#st_teacherWrap').style.display = e.target.value === 'teacher' ? '' : 'none'; };
+    $('#saveStaff').onclick = async () => {
+      const name = $('#st_name').value.trim(), phone = normPhone($('#st_phone').value), pass = $('#st_pass').value;
+      if (!name || !phone || !pass) return toast('كمّل البيانات', 'bad');
+      if (pass.length < 6) return toast('كلمة المرور قصيرة', 'bad');
+      try {
+        await callRpc('admin_create_staff', {
+          p_phone: phone, p_password: pass, p_full_name: name, p_role: $('#st_role').value,
+          p_teacher_id: $('#st_teacher').value || null
+        });
+        closeModal(); toast('تم إنشاء الحساب', 'ok'); route();
+      } catch (e) { toast(e.message, 'bad'); }
+    };
+  }
+  function resetPassword(id, name) {
+    openModal('كلمة مرور جديدة — ' + name, `<div class="field"><label>كلمة المرور الجديدة</label><input class="input" id="newpw" type="text" placeholder="6 أحرف على الأقل"></div>`,
+      `<button class="btn" id="doReset">حفظ</button><button class="btn ghost" data-act="close-modal">إلغاء</button>`);
+    $('#doReset').onclick = async () => {
+      const pw = $('#newpw').value;
+      if (pw.length < 6) return toast('كلمة المرور قصيرة', 'bad');
+      try { await callRpc('admin_set_password', { p_user_id: id, p_password: pw }); closeModal(); toast('تم التغيير', 'ok'); }
+      catch (e) { toast(e.message, 'bad'); }
+    };
+  }
+  async function toggleStaff(id, isActive) {
+    const { error } = await sb.from('profiles').update({ active: !isActive }).eq('id', id);
+    if (error) return toast(error.message, 'bad');
+    toast(isActive ? 'تم إيقاف الحساب' : 'تم تفعيل الحساب', 'ok'); route();
+  }
+  async function saveFee() {
+    const fee = Number($('#s_fee').value || 0);
+    const { error } = await sb.from('settings').update({ default_fee: fee, updated_at: new Date().toISOString() }).eq('center_id', S.me.center_id);
+    if (error) return toast(error.message, 'bad');
+    S.settings.default_fee = fee; toast('تم الحفظ', 'ok');
+  }
+  async function addMonth() {
+    const v = prompt('اكتب الشهر بالصيغة YYYY-MM (مثال: 2027-01)');
+    if (!v) return;
+    if (!/^\d{4}-\d{2}$/.test(v.trim())) return toast('صيغة الشهر غلط', 'bad');
+    const months = Array.from(new Set([...(S.settings.months || []), v.trim()])).sort();
+    const { error } = await sb.from('settings').update({ months, updated_at: new Date().toISOString() }).eq('center_id', S.me.center_id);
+    if (error) return toast(error.message, 'bad');
+    S.settings.months = months; route();
+  }
+  async function delMonth(m) {
+    const months = (S.settings.months || []).filter(x => x !== m);
+    const { error } = await sb.from('settings').update({ months, updated_at: new Date().toISOString() }).eq('center_id', S.me.center_id);
+    if (error) return toast(error.message, 'bad');
+    S.settings.months = months; route();
+  }
+};
+
+/* ================= السجل والتنبيهات ================= */
+window.VIEWS.log = async function (main) {
+  const tab = S.cache.logTab || 'alerts';
+  S.cache.logTab = tab;
+  main.innerHTML = `
+    <div class="page-head"><div class="grow"><h1>السجل والتنبيهات</h1><p>مين عمل إيه وامتى — مفيش حاجة بتتمسح</p></div>
+      ${tab === 'alerts' ? '<button class="btn ghost sm" id="readAll">تعليم الكل كمقروء</button>' : ''}</div>
+    <div class="tabs" style="margin-bottom:16px">
+      <button class="${tab === 'alerts' ? 'on' : ''}" data-logtab="alerts">التنبيهات ${S.alerts ? `<span class="chip red" style="margin-inline-start:6px">${S.alerts}</span>` : ''}</button>
+      <button class="${tab === 'audit' ? 'on' : ''}" data-logtab="audit">سجل التدقيق</button>
+    </div>
+    <div id="logBody"><div class="empty">جارٍ التحميل…</div></div>`;
+
+  main.onclick = async (e) => {
+    const t = e.target.closest('[data-logtab]');
+    if (t) { S.cache.logTab = t.dataset.logtab; route(); return; }
+    if (e.target.id === 'readAll') { await callRpc('mark_alerts_read'); await refreshAlerts(); route(); }
+  };
+
+  const body = $('#logBody');
+  if (tab === 'alerts') {
+    const rows = await q(sb.from('alerts').select('*').order('created_at', { ascending: false }).limit(80));
+    body.innerHTML = rows.length ? `<div class="card"><div class="list">${rows.map(a => `<div class="li">
+      <div class="ico ${a.read_at ? 'i-navy' : 'i-gold'}" style="width:34px;height:34px;border-radius:11px;display:grid;place-items:center">${ICONS.log}</div>
+      <div style="flex:1;min-width:0"><div class="name">${esc(a.title)} ${a.read_at ? '' : '<span class="chip gold">جديد</span>'}</div>
+        <div class="meta">${esc(a.body || '')}</div></div>
+      <div class="meta nowrap">${timeLabel(a.created_at)}</div></div>`).join('')}</div></div>`
+      : '<div class="card"><div class="empty">مفيش تنبيهات</div></div>';
+  } else {
+    const rows = await q(sb.from('audit_log').select('*').order('created_at', { ascending: false }).limit(120));
+    const tbl = { students: 'طالب', groups: 'مجموعة', payments: 'دفعة', attendance: 'حضور', teachers: 'مدرس', subjects: 'مادة', profiles: 'حساب', settings: 'إعدادات', expenses: 'مصروف', cash_sessions: 'خزنة', centers: 'السنتر' };
+    const act = { insert: 'إضافة', update: 'تعديل', delete: 'حذف' };
+    body.innerHTML = rows.length ? `<div class="card"><div class="scroll-x"><table class="table">
+      <thead><tr><th>الوقت</th><th>الموظف</th><th>العملية</th><th>الجدول</th><th class="hide-mobile">التفاصيل</th></tr></thead>
+      <tbody>${rows.map(r => {
+        const after = r.after || {}, before = r.before || {};
+        let detail = '';
+        if (r.table_name === 'payments') detail = `إيصال ${after.receipt_no || ''} · ${money(after.paid)} ج.م`;
+        else if (r.table_name === 'attendance') detail = `${after.status ? STATUS[after.status] || after.status : ''} · ${after.session_date || ''}`;
+        else if (r.table_name === 'students') detail = after.name ? `${after.name}` : '';
+        else if (r.table_name === 'groups') detail = `${after.name || ''}${before.monthly_fee != null && after.monthly_fee !== before.monthly_fee ? ` · سعر ${before.monthly_fee}→${after.monthly_fee}` : ''}`;
+        else if (r.table_name === 'profiles') detail = after.full_name || '';
+        else if (r.table_name === 'expenses') detail = `${after.title || ''} · ${money(after.amount)}`;
+        else if (r.table_name === 'cash_sessions') detail = `فرق ${money(after.difference)}`;
+        return `<tr><td class="small muted nowrap">${timeLabel(r.created_at)}<br>${String(r.created_at).slice(0, 10)}</td>
+          <td><b>${esc(r.actor_name || 'النظام')}</b></td>
+          <td><span class="chip ${r.action === 'delete' ? 'red' : r.action === 'insert' ? 'green' : ''}">${act[r.action] || r.action}</span></td>
+          <td>${esc(tbl[r.table_name] || r.table_name)}</td>
+          <td class="hide-mobile small">${esc(detail)}</td></tr>`;
+      }).join('')}</tbody></table></div></div>`
+      : '<div class="card"><div class="empty">السجل فاضي</div></div>';
+  }
+};
