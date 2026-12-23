@@ -305,7 +305,7 @@ end $$;
 do $$
 declare t text;
 begin
-  foreach t in array array['students','groups','teachers','subjects','payments','attendance','expenses','cash_sessions','profiles','settings','centers']
+  foreach t in array array['students','groups','teachers','subjects','payments','attendance','expenses','cash_sessions','profiles','centers']
   loop
     execute format('drop trigger if exists trg_audit on public.%I', t);
     execute format('create trigger trg_audit after insert or update or delete on public.%I for each row execute function public.audit_row()', t);
@@ -434,6 +434,13 @@ for each row execute function public.guard_staff_edits();
 
 -- ---------- إنشاء حسابات الموظفين (مالك فقط) ----------
 
+-- مولد كلمات مرور
+create or replace function public.gen_password(p_len int default 10) returns text
+language sql volatile as $$
+  select (select string_agg(substr('abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ', (random()*45)::int + 1, 1), '') from generate_series(1, greatest(p_len - 2, 6)))
+      || (random()*9)::int::text || (random()*9)::int::text
+$$;
+
 create or replace function public.admin_create_staff(
   p_phone text,
   p_password text,
@@ -447,15 +454,14 @@ declare
   v_email text;
   v_phone text;
   v_uid uuid;
+  v_pw text;
+  v_teacher uuid := p_teacher_id;
 begin
   if not public.is_owner() then
     raise exception 'غير مصرح';
   end if;
   if p_role not in ('owner','secretary','teacher') then
     raise exception 'الدور غير صحيح';
-  end if;
-  if p_password is null or length(p_password) < 6 then
-    raise exception 'كلمة المرور قصيرة (6 أحرف على الأقل)';
   end if;
   v_center := public.my_center_id();
   v_phone := public.norm_phone(p_phone);
@@ -467,6 +473,18 @@ begin
     raise exception 'الرقم ده مسجل بالفعل';
   end if;
 
+  if p_password is null or length(p_password) < 6 then
+    v_pw := public.gen_password(10);
+  else
+    v_pw := p_password;
+  end if;
+
+  if p_role = 'teacher' and v_teacher is null then
+    insert into public.teachers (center_id, name, phone)
+    values (v_center, coalesce(nullif(p_full_name,''), 'مدرس'), v_phone)
+    returning id into v_teacher;
+  end if;
+
   v_uid := gen_random_uuid();
   insert into auth.users (
     id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -475,50 +493,84 @@ begin
     email_change_token_current, phone_change, phone_change_token, reauthentication_token
   ) values (
     v_uid, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
-    v_email, extensions.crypt(p_password, extensions.gen_salt('bf')), now(),
+    v_email, extensions.crypt(v_pw, extensions.gen_salt('bf')), now(),
     now(), now(), '{"provider":"email","providers":["email"]}'::jsonb,
     jsonb_build_object('full_name', p_full_name), false, false,
     NULL, '', '', '', '', '', '', '', ''
   );
 
   insert into auth.identities (id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
-  values (
-    gen_random_uuid(), v_uid, v_uid::text,
+  values (gen_random_uuid(), v_uid, v_uid::text,
     jsonb_build_object('sub', v_uid::text, 'email', v_email, 'email_verified', true),
-    'email', now(), now(), now()
-  );
+    'email', now(), now(), now());
 
   insert into public.profiles (id, center_id, full_name, phone, role, teacher_id, active)
-  values (v_uid, v_center, coalesce(p_full_name,''), v_phone, p_role, p_teacher_id, true);
+  values (v_uid, v_center, coalesce(p_full_name,''), v_phone, p_role, v_teacher, true);
 
   insert into public.audit_log(center_id, actor_id, actor_name, action, table_name, record_id, summary)
   values (v_center, auth.uid(), public.my_name(), 'create_staff', 'profiles', v_uid,
           'إضافة حساب ' || coalesce(p_full_name,'') || ' (' || p_role || ')');
 
-  return jsonb_build_object('ok', true, 'user_id', v_uid);
+  return jsonb_build_object('ok', true, 'user_id', v_uid, 'password', v_pw, 'teacher_id', v_teacher);
 end $$;
 
-create or replace function public.admin_set_password(p_user_id uuid, p_password text)
+create or replace function public.admin_set_password(p_user_id uuid, p_password text default null)
 returns jsonb
 language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_pw text;
 begin
   if not public.is_owner() then
     raise exception 'غير مصرح';
   end if;
-  if p_password is null or length(p_password) < 6 then
-    raise exception 'كلمة المرور قصيرة (6 أحرف على الأقل)';
-  end if;
   if not exists (select 1 from public.profiles where id = p_user_id and center_id = public.my_center_id()) then
     raise exception 'المستخدم غير موجود';
   end if;
+  if p_password is null or length(p_password) < 6 then
+    v_pw := public.gen_password(10);
+  else
+    v_pw := p_password;
+  end if;
   update auth.users
-     set encrypted_password = extensions.crypt(p_password, extensions.gen_salt('bf')),
-         updated_at = now()
+     set encrypted_password = extensions.crypt(v_pw, extensions.gen_salt('bf')), updated_at = now()
    where id = p_user_id;
   insert into public.audit_log(center_id, actor_id, actor_name, action, table_name, record_id, summary)
   values (public.my_center_id(), auth.uid(), public.my_name(), 'reset_password', 'profiles', p_user_id, 'تغيير كلمة مرور حساب');
+  return jsonb_build_object('ok', true, 'password', v_pw);
+end $$;
+
+create or replace function public.admin_delete_staff(p_user_id uuid)
+returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_center uuid := public.my_center_id();
+  v_name text;
+begin
+  if not public.is_owner() then
+    raise exception 'حذف الحسابات للمالك بس';
+  end if;
+  if p_user_id = auth.uid() then
+    raise exception 'مش ممكن تحذف حسابك أنت';
+  end if;
+  select full_name into v_name from public.profiles where id = p_user_id and center_id = v_center;
+  if v_name is null then
+    raise exception 'الحساب غير موجود';
+  end if;
+  if exists (select 1 from public.payments where received_by = p_user_id)
+     or exists (select 1 from public.expenses where paid_by = p_user_id)
+     or exists (select 1 from public.cash_sessions where staff_id = p_user_id) then
+    raise exception 'الحساب ده عليه سجلات مالية — أوقفه بدل ما تحذفه';
+  end if;
+  insert into public.audit_log(center_id, actor_id, actor_name, action, table_name, record_id, summary)
+  values (v_center, auth.uid(), public.my_name(), 'delete_staff', 'profiles', p_user_id, 'حذف حساب ' || coalesce(v_name,''));
+  delete from auth.users where id = p_user_id;
   return jsonb_build_object('ok', true);
 end $$;
+
+grant execute on function public.gen_password(int) to authenticated;
+grant execute on function public.admin_create_staff(text,text,text,text,uuid) to authenticated;
+grant execute on function public.admin_set_password(uuid,text) to authenticated;
+grant execute on function public.admin_delete_staff(uuid) to authenticated;
 
 -- ---------- بيانات المستخدم الحالي ----------
 
@@ -704,7 +756,7 @@ language sql stable security definer set search_path = public, pg_temp as $$
     select sum(p.paid) from public.payments p
     where p.center_id = public.my_center_id()
       and p.received_by = p_staff and p.voided = false
-      and p.paid_at::date = p_date
+      and (p.paid_at at time zone 'Africa/Cairo')::date = p_date
   ), 0)
   - coalesce((
     select sum(e.amount) from public.expenses e
@@ -774,11 +826,11 @@ begin
     'groups', (select count(*) from public.groups g where g.center_id = v_center and g.active
                and (v_admin or g.teacher_id = v_tid)),
     'income_today', (select coalesce(sum(p.paid),0) from public.payments p
-                     where p.center_id = v_center and p.voided = false and p.paid_at::date = p_date),
+                     where p.center_id = v_center and p.voided = false and (p.paid_at at time zone 'Africa/Cairo')::date = p_date),
     'expenses_today', (select coalesce(sum(e.amount),0) from public.expenses e
                        where e.center_id = v_center and e.voided = false and e.spent_on = p_date),
     'receipts_today', (select count(*) from public.payments p
-                       where p.center_id = v_center and p.voided = false and p.paid_at::date = p_date),
+                       where p.center_id = v_center and p.voided = false and (p.paid_at at time zone 'Africa/Cairo')::date = p_date),
     'marked_today', (select count(*) from public.attendance a
                      where a.center_id = v_center and a.session_date = p_date),
     'present_today', (select count(*) from public.attendance a
@@ -800,7 +852,7 @@ begin
                           where c.center_id = v_center and c.session_date = p_date),
     'alerts_unread', (select count(*) from public.alerts a where a.center_id = v_center and a.read_at is null),
     'voids_today', (select count(*) from public.payments p
-                    where p.center_id = v_center and p.voided and p.voided_at::date = p_date)
+                    where p.center_id = v_center and p.voided and (p.voided_at at time zone 'Africa/Cairo')::date = p_date)
   );
 end $$;
 
@@ -884,9 +936,16 @@ drop policy if exists groups_read on public.groups;
 create policy groups_read on public.groups for select to authenticated
   using (center_id = public.my_center_id() and (public.is_admin() or teacher_id = public.my_teacher_id()));
 drop policy if exists groups_write on public.groups;
-create policy groups_write on public.groups for all to authenticated
+drop policy if exists groups_insert on public.groups;
+create policy groups_insert on public.groups for insert to authenticated
+  with check (center_id = public.my_center_id() and public.is_admin());
+drop policy if exists groups_update on public.groups;
+create policy groups_update on public.groups for update to authenticated
   using (center_id = public.my_center_id() and public.is_admin())
   with check (center_id = public.my_center_id() and public.is_admin());
+drop policy if exists groups_delete on public.groups;
+create policy groups_delete on public.groups for delete to authenticated
+  using (center_id = public.my_center_id() and public.is_owner());
 
 -- students
 drop policy if exists students_read on public.students;
@@ -894,9 +953,16 @@ create policy students_read on public.students for select to authenticated
   using (center_id = public.my_center_id()
          and (public.is_admin() or public.teacher_owns_group(group_id)));
 drop policy if exists students_write on public.students;
-create policy students_write on public.students for all to authenticated
+drop policy if exists students_insert on public.students;
+create policy students_insert on public.students for insert to authenticated
+  with check (center_id = public.my_center_id() and public.is_admin());
+drop policy if exists students_update on public.students;
+create policy students_update on public.students for update to authenticated
   using (center_id = public.my_center_id() and public.is_admin())
   with check (center_id = public.my_center_id() and public.is_admin());
+drop policy if exists students_delete on public.students;
+create policy students_delete on public.students for delete to authenticated
+  using (center_id = public.my_center_id() and public.is_owner());
 
 -- attendance
 drop policy if exists attendance_read on public.attendance;
