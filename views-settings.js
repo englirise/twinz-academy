@@ -251,7 +251,7 @@ window.VIEWS.log = async function (main) {
         else if (r.table_name === 'profiles') detail = after.full_name || '';
         else if (r.table_name === 'expenses') detail = `${after.title || ''} · ${money(after.amount)}`;
         else if (r.table_name === 'cash_sessions') detail = `فرق ${money(after.difference)}`;
-        return `<tr><td class="small muted nowrap">${timeLabel(r.created_at)}<br>${String(r.created_at).slice(0, 10)}</td>
+        return `<tr><td class="small muted nowrap">${timeLabel(r.created_at)}<br>${new Date(r.created_at).toLocaleDateString('en-CA')}</td>
           <td><b>${esc(r.actor_name || 'النظام')}</b></td>
           <td><span class="chip ${r.action === 'delete' ? 'red' : r.action === 'insert' ? 'green' : ''}">${act[r.action] || r.action}</span></td>
           <td>${esc(tbl[r.table_name] || r.table_name)}</td>
