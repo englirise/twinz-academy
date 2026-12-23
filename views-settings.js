@@ -25,6 +25,10 @@ window.VIEWS.settings = async function (main) {
     if (et) { teacherForm(S.teachers.find(x => x.id === et.dataset.editteacher)); return; }
     const rp = e.target.closest('[data-resetpw]');
     if (rp) { resetPassword(rp.dataset.resetpw, rp.dataset.name); return; }
+    const dl = e.target.closest('[data-del-staff]');
+    if (dl) { deleteStaff(dl.dataset.delStaff, dl.dataset.name); return; }
+    const ag = e.target.closest('[data-groups]');
+    if (ag) { const p = (await q(sb.from('profiles').select('*').eq('id', ag.dataset.groups)))[0]; if (p) assignGroups(p); return; }
     const st = e.target.closest('[data-toggle-staff]');
     if (st) { await toggleStaff(st.dataset.toggleStaff, st.dataset.active === '1'); return; }
     const dm = e.target.closest('[data-delmonth]');
@@ -71,16 +75,21 @@ window.VIEWS.settings = async function (main) {
 
   if (tab === 'staff') {
     body.innerHTML = `<div class="card"><div class="card-head"><h2>حسابات الموظفين</h2><div class="grow"></div><button class="btn sm" id="addStaff">+ حساب</button></div>
-      <div id="staffList"><div class="empty">جارٍ التحميل…</div></div></div>`;
+      <div id="staffList"><div class="empty">جارٍ التحميل…</div></div>
+      <div class="small muted" style="padding:12px 16px;border-top:1px solid var(--line)">الباسورد بيتولّد من النظام ويظهر للمالك <b>مرة واحدة بس</b>. السكرتير مايقدرش يحذف ولا يغيّر أسعار ولا يلغي دفعات، والمدرس بيشوف مجموعاته بس — كله متحقق في قاعدة البيانات.</div></div>`;
     const staff = await q(sb.from('profiles').select('*').order('created_at'));
+    const myGroups = (p) => S.groups.filter(g => g.teacher_id && g.teacher_id === p.teacher_id);
     $('#staffList').innerHTML = `<div class="scroll-x"><table class="table">
-      <thead><tr><th>الاسم</th><th>الموبايل</th><th>الدور</th><th>الحالة</th><th></th></tr></thead>
+      <thead><tr><th>الاسم</th><th>الموبايل</th><th>الدور</th><th>المجموعات</th><th>الحالة</th><th></th></tr></thead>
       <tbody>${staff.map(p => `<tr><td><b>${esc(p.full_name)}</b></td><td class="mono">${esc(p.phone || '')}</td>
         <td><span class="chip ${p.role === 'owner' ? 'gold' : p.role === 'teacher' ? 'blue' : ''}">${ROLE_LABEL[p.role] || p.role}</span></td>
+        <td class="small">${p.role === 'teacher' ? (myGroups(p).length ? myGroups(p).map(g => esc(g.name)).join('، ') : '<span class="muted">مفيش</span>') : '—'}</td>
         <td>${p.active ? '<span class="chip green">نشط</span>' : '<span class="chip red">موقوف</span>'}</td>
         <td class="right nowrap">
           <button class="btn ghost sm" data-resetpw="${p.id}" data-name="${esc(p.full_name)}">كلمة مرور</button>
-          ${p.id === S.me.id ? '' : `<button class="btn ${p.active ? 'danger' : 'ghost'} sm" data-toggle-staff="${p.id}" data-active="${p.active ? 1 : 0}">${p.active ? 'إيقاف' : 'تفعيل'}</button>`}
+          ${p.role === 'teacher' ? `<button class="btn ghost sm" data-groups="${p.id}">المجموعات</button>` : ''}
+          ${p.id === S.me.id ? '' : `<button class="btn ${p.active ? 'danger' : 'ghost'} sm" data-toggle-staff="${p.id}" data-active="${p.active ? 1 : 0}">${p.active ? 'إيقاف' : 'تفعيل'}</button>
+          <button class="btn danger sm" data-del-staff="${p.id}" data-name="${esc(p.full_name)}">حذف</button>`}
         </td></tr>`).join('')}</tbody></table></div>`;
   }
 
@@ -150,35 +159,84 @@ window.VIEWS.settings = async function (main) {
         <div class="field" style="flex:1"><label>الدور</label><select class="input" id="st_role">
           <option value="secretary">سكرتير</option><option value="teacher">مدرس</option><option value="owner">مالك</option></select></div>
       </div>
-      <div class="field" id="st_teacherWrap" style="display:none"><label>المدرس المرتبط</label><select class="input" id="st_teacher">
-        <option value="">—</option>${S.teachers.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select></div>
-      <div class="field"><label>كلمة المرور * (6 أحرف على الأقل)</label><input class="input" id="st_pass" type="text" placeholder="كلمة مرور مؤقتة"></div>
-      <div class="info">الموظف يقدر يغيّر كلمة المرور بعدين لو المالك عملها له من جديد. السكرتير مش بيقدر يحذف ولا يغيّر أسعار.</div>
+      <div class="field" id="st_teacherWrap" style="display:none"><label>ربط بمدرس موجود (اختياري)</label><select class="input" id="st_teacher">
+        <option value="">— إنشاء مدرس جديد بنفس الاسم —</option>${S.teachers.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select></div>
+      <div class="info">الباسورد هيتولّد من النظام ويظهر لك مرة واحدة بعد الإنشاء — سلّمه للموظف وقتها.</div>
     `, `<button class="btn" id="saveStaff">إنشاء الحساب</button><button class="btn ghost" data-act="close-modal">إلغاء</button>`);
     $('#st_role').onchange = (e) => { $('#st_teacherWrap').style.display = e.target.value === 'teacher' ? '' : 'none'; };
     $('#saveStaff').onclick = async () => {
-      const name = $('#st_name').value.trim(), phone = normPhone($('#st_phone').value), pass = $('#st_pass').value;
-      if (!name || !phone || !pass) return toast('كمّل البيانات', 'bad');
-      if (pass.length < 6) return toast('كلمة المرور قصيرة', 'bad');
+      const name = $('#st_name').value.trim(), phone = normPhone($('#st_phone').value);
+      if (!name || !phone) return toast('كمّل البيانات', 'bad');
       try {
-        await callRpc('admin_create_staff', {
-          p_phone: phone, p_password: pass, p_full_name: name, p_role: $('#st_role').value,
+        const r = await callRpc('admin_create_staff', {
+          p_phone: phone, p_password: null, p_full_name: name, p_role: $('#st_role').value,
           p_teacher_id: $('#st_teacher').value || null
         });
-        closeModal(); toast('تم إنشاء الحساب', 'ok'); route();
+        await loadRefs();
+        showPasswordOnce(name, phone, r.password, 'تم إنشاء الحساب');
       } catch (e) { toast(e.message, 'bad'); }
     };
   }
+
+  function showPasswordOnce(name, phone, pw, title) {
+    openModal(title || 'بيانات الدخول', `
+      <div class="info" style="margin-bottom:12px">سلّم البيانات دي للموظف دلوقتي — <b>الباسورد مش هيظهر تاني</b>.</div>
+      <div class="kv" style="border-bottom:1px dashed var(--line)"><span>الاسم</span><b>${esc(name)}</b></div>
+      <div class="kv" style="border-bottom:1px dashed var(--line)"><span>الموبايل</span><b class="mono">${esc(phone || '')}</b></div>
+      <div class="kv"><span>الباسورد</span><b class="mono" style="font-size:20px;letter-spacing:1px">${esc(pw)}</b></div>
+    `, `<button class="btn" id="copyPw">نسخ البيانات</button><button class="btn ghost" id="donePw">تم</button>`);
+    $('#copyPw').onclick = () => {
+      const txt = `توينز أكاديمي\nالموبايل: ${phone}\nالباسورد: ${pw}`;
+      if (navigator.clipboard) navigator.clipboard.writeText(txt);
+      toast('تم النسخ', 'ok');
+    };
+    $('#donePw').onclick = () => { closeModal(); route(); };
+  }
+
   function resetPassword(id, name) {
-    openModal('كلمة مرور جديدة — ' + name, `<div class="field"><label>كلمة المرور الجديدة</label><input class="input" id="newpw" type="text" placeholder="6 أحرف على الأقل"></div>`,
-      `<button class="btn" id="doReset">حفظ</button><button class="btn ghost" data-act="close-modal">إلغاء</button>`);
-    $('#doReset').onclick = async () => {
-      const pw = $('#newpw').value;
-      if (pw.length < 6) return toast('كلمة المرور قصيرة', 'bad');
-      try { await callRpc('admin_set_password', { p_user_id: id, p_password: pw }); closeModal(); toast('تم التغيير', 'ok'); }
+    confirmDlg('كلمة مرور جديدة', `توليد باسورد جديد لـ «${esc(name)}»؟ الباسورد القديم هيبقى مش صالح.`, 'توليد', async () => {
+      try {
+        const r = await callRpc('admin_set_password', { p_user_id: id, p_password: null });
+        const p = (await q(sb.from('profiles').select('phone').eq('id', id)))[0] || {};
+        showPasswordOnce(name, p.phone, r.password, 'باسورد جديد');
+      } catch (e) { toast(e.message, 'bad'); }
+    });
+  }
+
+  async function deleteStaff(id, name) {
+    confirmDlg('حذف حساب', `حذف حساب «${esc(name)}» نهائيًا؟ لو عليه سجلات مالية النظام هيرفض — أوقفه بدل كده.`, 'حذف', async () => {
+      try { await callRpc('admin_delete_staff', { p_user_id: id }); toast('تم حذف الحساب', 'ok'); route(); }
       catch (e) { toast(e.message, 'bad'); }
+    }, true);
+  }
+
+  function assignGroups(profile) {
+    const tid = profile.teacher_id;
+    openModal('مجموعات ' + profile.full_name, `
+      <div class="info" style="margin-bottom:12px">علّم على المجموعات اللي بيشتغل عليها. لو المجموعة لمدرس تاني هتتنقل له.</div>
+      ${S.groups.length ? S.groups.map(g => {
+        const t = S.teachers.find(x => x.id === g.teacher_id);
+        const mine = tid && g.teacher_id === tid;
+        return `<label class="li click" style="cursor:pointer">
+          <input type="checkbox" data-g="${g.id}" ${mine ? 'checked' : ''} style="width:18px;height:18px">
+          <div style="flex:1"><div class="name">${esc(g.name)}</div>
+          <div class="meta">${t ? 'المدرس الحالي: ' + esc(t.name) : 'بدون مدرس'}</div></div></label>`;
+      }).join('') : '<div class="empty">مفيش مجموعات</div>'}
+    `, `<button class="btn" id="saveGroups">حفظ</button><button class="btn ghost" data-act="close-modal">إلغاء</button>`);
+    $('#saveGroups').onclick = async () => {
+      if (!tid) return toast('الحساب ده مش مربوط بمدرس', 'bad');
+      const boxes = $$('[data-g]');
+      let changed = 0;
+      for (const b of boxes) {
+        const g = S.groups.find(x => x.id === b.dataset.g);
+        const mine = g.teacher_id === tid;
+        if (b.checked && !mine) { await sb.from('groups').update({ teacher_id: tid }).eq('id', g.id); changed++; }
+        if (!b.checked && mine) { await sb.from('groups').update({ teacher_id: null }).eq('id', g.id); changed++; }
+      }
+      await loadRefs(); closeModal(); toast(changed ? 'تم تحديث المجموعات' : 'مفيش تغيير', 'ok'); route();
     };
   }
+
   async function toggleStaff(id, isActive) {
     const { error } = await sb.from('profiles').update({ active: !isActive }).eq('id', id);
     if (error) return toast(error.message, 'bad');
