@@ -29,6 +29,8 @@ window.VIEWS.home = async function (main) {
     stats.push(statCard('attendance', 'i-blue', 'حضور النهاردة', `${d.present_today || 0} <span class="small muted">من ${d.marked_today || 0}</span>`, `غياب ${d.absent_today || 0}`));
     stats.push(statCard('students', 'i-navy', 'إجمالي الطلاب', money(d.students), `${d.groups || 0} مجموعة`));
     stats.push(statCard('money', 'i-gold', 'متأخرات الشهر', money(d.overdue_amount) + ' <span class="small muted">ج.م</span>', `${d.overdue_count || 0} طالب`));
+    stats.push(statCard('attendance', 'i-gold', 'اشتراكات هتنتهي', String(d.expiring_count || 0), `خلال ${d.warning_days || 7} يوم`));
+    stats.push(statCard('attendance', 'i-red', 'اشتراكات منتهية', String(d.expired_count || 0), 'محتاجة تجديد'));
     if (isOwner) stats.push(statCard('cash', 'i-gold', 'فرق الخزنة النهاردة', money(d.cash_diff_today) + ' <span class="small muted">ج.م</span>', `${d.cash_closed_today || 0} تقفيل`));
   } else {
     stats.push(statCard('students', 'i-navy', 'طلابي', money(d.students), `${d.groups || 0} مجموعة`));
@@ -73,6 +75,11 @@ window.VIEWS.home = async function (main) {
       </div>
     </div>
 
+    ${(isOwner || S.me.role === 'secretary') ? `<div class="card" style="margin-top:18px">
+      <div class="card-head"><h2>اشتراكات محتاجة تجديد</h2><div class="grow"></div><button class="btn ghost sm" data-goto="money">التحصيل</button></div>
+      <div id="expiringList"><div class="empty">جارٍ التحميل…</div></div>
+    </div>` : ''}
+
     ${isOwner ? `<div class="card" style="margin-top:18px">
       <div class="card-head"><h2>آخر التنبيهات</h2><div class="grow"></div><button class="btn ghost sm" data-goto="log">كل السجل</button></div>
       <div id="homeAlerts"><div class="empty">جارٍ التحميل…</div></div>
@@ -84,8 +91,36 @@ window.VIEWS.home = async function (main) {
     if (g) { go(g.dataset.goto); return; }
     const a = e.target.closest('[data-att]');
     if (a) { go('attendance', { id: a.dataset.att }); return; }
+    const ps = e.target.closest('[data-paystudent]');
+    if (ps) { go('money'); return; }
     if (e.target.closest('[data-add-student]')) { go('students'); setTimeout(() => window.openStudentForm && window.openStudentForm(), 300); }
   };
+
+  if ((isOwner || S.me.role === 'secretary') && $('#expiringList')) {
+    try {
+      const [studs, live] = await Promise.all([
+        q(sb.from('students').select('id,name,code,group_id,phone,parent_phone').eq('active', true).order('name')),
+        q(sb.from('payments').select('student_id,covers_until').eq('voided', false))
+      ]);
+      const cov = {};
+      live.forEach(x => { if (x.covers_until && (!cov[x.student_id] || x.covers_until > cov[x.student_id])) cov[x.student_id] = x.covers_until; });
+      const warn = new Date(Date.now() + Number(d.warning_days || 7) * 864e5).toISOString().slice(0, 10);
+      const today = todayISO();
+      const due = studs.filter(s => !cov[s.id] || cov[s.id] <= warn)
+        .sort((a, b) => String(cov[a.id] || '').localeCompare(String(cov[b.id] || '')));
+      $('#expiringList').innerHTML = due.length ? `<div class="list">${due.slice(0, 8).map(s => {
+        const c = cov[s.id];
+        const expired = !c || c < today;
+        return `<div class="li">
+          <div style="flex:1;min-width:0"><div class="name">${esc(s.name)} <span class="code">${esc(s.code)}</span></div>
+            <div class="meta">${esc((S.groups.find(g => g.id === s.group_id) || {}).name || 'بدون مجموعة')}</div></div>
+          <span class="chip ${expired ? 'red' : 'gold'}">${expired ? 'منتهي' : 'لحد ' + esc(c)}</span>
+          <button class="btn sm gold" data-paystudent="${s.id}">تحصيل</button>
+        </div>`;
+      }).join('')}</div>${due.length > 8 ? `<div class="small muted" style="padding:8px 16px">و${due.length - 8} غيرهم</div>` : ''}`
+        : `<div class="empty">كل الاشتراكات سارية</div>`;
+    } catch (e) { $('#expiringList').innerHTML = '<div class="empty">تعذر التحميل</div>'; }
+  }
 
   if (isOwner) {
     try {
