@@ -98,7 +98,9 @@ window.VIEWS.settings = async function (main) {
     body.innerHTML = `<div class="card pad" style="max-width:640px">
       <div class="field"><label>السعر الافتراضي للاشتراك الشهري (ج.م)</label>
         <input class="input mono" id="s_fee" inputmode="numeric" value="${S.settings.default_fee || 0}"></div>
-      <button class="btn sm" id="saveFee">حفظ السعر</button>
+      <div class="field"><label>التنبيه قبل انتهاء الاشتراك بكام يوم؟</label>
+        <input class="input mono" id="s_warn" inputmode="numeric" value="${S.settings.expiry_warning_days == null ? 7 : S.settings.expiry_warning_days}"></div>
+      <button class="btn sm" id="saveFee">حفظ</button>
       <div class="divider"></div>
       <div class="row" style="justify-content:space-between"><b>أشهر الاشتراك</b><button class="btn ghost sm" id="addMonth">+ شهر</button></div>
       <div class="row tight" style="margin-top:10px">${months.map(m => `<span class="chip gold" style="padding:6px 10px">${monthLabel(m)}
@@ -244,9 +246,10 @@ window.VIEWS.settings = async function (main) {
   }
   async function saveFee() {
     const fee = Number($('#s_fee').value || 0);
-    const { error } = await sb.from('settings').update({ default_fee: fee, updated_at: new Date().toISOString() }).eq('center_id', S.me.center_id);
+    const warn = Math.max(0, Number($('#s_warn').value || 0));
+    const { error } = await sb.from('settings').update({ default_fee: fee, expiry_warning_days: warn, updated_at: new Date().toISOString() }).eq('center_id', S.me.center_id);
     if (error) return toast(error.message, 'bad');
-    S.settings.default_fee = fee; toast('تم الحفظ', 'ok');
+    S.settings.default_fee = fee; S.settings.expiry_warning_days = warn; toast('تم الحفظ', 'ok');
   }
   async function addMonth() {
     const v = prompt('اكتب الشهر بالصيغة YYYY-MM (مثال: 2027-01)');
