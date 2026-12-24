@@ -33,7 +33,7 @@ window.VIEWS.settings = async function (main) {
     const et = e.target.closest('[data-editteacher]');
     if (et) { teacherForm(S.teachers.find(x => x.id === et.dataset.editteacher)); return; }
     const rp = e.target.closest('[data-resetpw]');
-    if (rp) { resetPassword(rp.dataset.resetpw, rp.dataset.name); return; }
+    if (rp) { changePassword(rp.dataset.resetpw, rp.dataset.name); return; }
     const dl = e.target.closest('[data-del-staff]');
     if (dl) { deleteStaff(dl.dataset.delStaff, dl.dataset.name); return; }
     const ag = e.target.closest('[data-groups]');
@@ -179,7 +179,7 @@ window.VIEWS.settings = async function (main) {
   if (tab === 'staff') {
     body.innerHTML = `<div class="card"><div class="card-head"><h2>حسابات الموظفين</h2><div class="grow"></div><button class="btn sm" id="addStaff">+ حساب</button></div>
       <div id="staffList"><div class="empty">جارٍ التحميل…</div></div>
-      <div class="small muted" style="padding:12px 16px;border-top:1px solid var(--line)">الباسورد بيتولّد من النظام ويظهر للمالك <b>مرة واحدة بس</b>. السكرتير مايقدرش يحذف ولا يغيّر أسعار ولا يلغي دفعات، والمدرس بيشوف مجموعاته بس — كله متحقق في قاعدة البيانات.</div></div>`;
+      <div class="small muted" style="padding:12px 16px;border-top:1px solid var(--line)">المالك بس هو اللي يغيّر باسورد أي حساب (يكتبه بنفسه أو يولّده)، والباسورد بيظهر له <b>مرة واحدة بس</b> بعد الحفظ — والتغيير متحقق في قاعدة البيانات، مش في الواجهة. السكرتير مايقدرش يحذف ولا يغيّر أسعار ولا يلغي دفعات، والمدرس بيشوف مجموعاته بس — كله متحقق في قاعدة البيانات.</div></div>`;
     const staff = await q(sb.from('profiles').select('*').order('created_at'));
     const myGroups = (p) => S.groups.filter(g => g.teacher_id && g.teacher_id === p.teacher_id);
     $('#staffList').innerHTML = `<div class="scroll-x"><table class="table">
@@ -189,7 +189,7 @@ window.VIEWS.settings = async function (main) {
         <td class="small">${p.role === 'teacher' ? (myGroups(p).length ? myGroups(p).map(g => esc(g.name)).join('، ') : '<span class="muted">مفيش</span>') : '—'}</td>
         <td>${p.active ? '<span class="chip green">نشط</span>' : '<span class="chip red">موقوف</span>'}</td>
         <td class="right nowrap">
-          <button class="btn ghost sm" data-resetpw="${p.id}" data-name="${esc(p.full_name)}">كلمة مرور</button>
+          <button class="btn ghost sm" data-resetpw="${p.id}" data-name="${esc(p.full_name)}">تغيير الباسورد</button>
           ${p.role === 'teacher' ? `<button class="btn ghost sm" data-groups="${p.id}">المجموعات</button>` : ''}
           ${p.id === S.me.id ? '' : `<button class="btn ${p.active ? 'danger' : 'ghost'} sm" data-toggle-staff="${p.id}" data-active="${p.active ? 1 : 0}">${p.active ? 'إيقاف' : 'تفعيل'}</button>
           <button class="btn danger sm" data-del-staff="${p.id}" data-name="${esc(p.full_name)}">حذف</button>`}
@@ -381,14 +381,52 @@ window.VIEWS.settings = async function (main) {
     $('#donePw').onclick = () => { closeModal(); route(); };
   }
 
-  function resetPassword(id, name) {
-    confirmDlg('كلمة مرور جديدة', `توليد باسورد جديد لـ «${esc(name)}»؟ الباسورد القديم هيبقى مش صالح.`, 'توليد', async () => {
+  function changePassword(id, name) {
+    openModal('تغيير الباسورد — ' + name, `
+      <div class="info" style="margin-bottom:12px">اكتب الباسورد الجديد بإيدك، أو اضغط «توليد». الباسورد القديم هيبقى مش صالح على طول.</div>
+      <div class="field"><label>الباسورد الجديد *</label>
+        <div class="row" style="gap:8px;align-items:center">
+          <input class="input mono" id="pw_new" type="password" autocomplete="new-password" style="flex:1" placeholder="8 حروف أو أرقام على الأقل">
+          <button class="btn ghost sm" id="pw_eye" type="button">إظهار</button>
+          <button class="btn ghost sm" id="pw_gen" type="button">توليد</button>
+        </div>
+      </div>
+      <div class="field"><label>تأكيد الباسورد *</label><input class="input mono" id="pw_confirm" type="password" autocomplete="new-password"></div>
+      <div class="small muted" id="pw_hint">الباسورد بيظهر للموظف مرة واحدة بعد الحفظ — انسخه وسلّمه له.</div>
+    `, `<button class="btn" id="pw_save">حفظ الباسورد</button><button class="btn ghost" data-act="close-modal">إلغاء</button>`);
+    const genPw = () => {
+      const chars = 'abcdefghijkmnpqrstuvwxyz23456789';
+      let out = '';
+      const arr = new Uint32Array(10);
+      (window.crypto || {}).getRandomValues && window.crypto.getRandomValues(arr);
+      for (let i = 0; i < 10; i++) out += chars[(arr[i] || Math.floor(Math.random() * 1e9)) % chars.length];
+      return out;
+    };
+    $('#pw_eye').onclick = () => {
+      const i = $('#pw_new');
+      i.type = i.type === 'password' ? 'text' : 'password';
+      $('#pw_eye').textContent = i.type === 'password' ? 'إظهار' : 'إخفاء';
+    };
+    $('#pw_gen').onclick = () => {
+      const v = genPw();
+      $('#pw_new').value = v; $('#pw_confirm').value = v;
+      $('#pw_new').type = 'text'; $('#pw_eye').textContent = 'إخفاء';
+      $('#pw_hint').textContent = 'الباسورد ده اتولّد دلوقتي — انسخه وسلّمه للموظف.';
+    };
+    $('#pw_save').onclick = async () => {
+      const pw = $('#pw_new').value, cf = $('#pw_confirm').value;
+      if (!pw || pw.length < 8) return toast('الباسورد لازم يكون 8 حروف أو أرقام على الأقل', 'bad');
+      if (pw !== cf) return toast('التأكيد مش مطابق للباسورد', 'bad');
+      const btn = $('#pw_save'); btn.disabled = true; btn.textContent = 'جارٍ الحفظ…';
       try {
-        const r = await callRpc('admin_set_password', { p_user_id: id, p_password: null });
+        const r = await callRpc('admin_set_password', { p_user_id: id, p_password: pw });
         const p = (await q(sb.from('profiles').select('phone').eq('id', id)))[0] || {};
-        showPasswordOnce(name, p.phone, r.password, 'باسورد جديد');
-      } catch (e) { toast(e.message, 'bad'); }
-    });
+        showPasswordOnce(name, p.phone, r.password, 'تم تغيير الباسورد');
+      } catch (e) {
+        btn.disabled = false; btn.textContent = 'حفظ الباسورد';
+        toast(e.message, 'bad');
+      }
+    };
   }
 
   async function deleteStaff(id, name) {
