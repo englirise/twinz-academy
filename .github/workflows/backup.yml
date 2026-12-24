@@ -46,6 +46,20 @@ jobs:
           gzip -9 "twinz-auth-$STAMP.sql"
           ls -lh twinz-auth-$STAMP.sql.gz
 
+      - name: Verify dump (tables + rows)
+        run: |
+          for f in twinz-*.sql.gz; do
+            echo "=== $f ==="
+            echo "الحجم: $(du -h "$f" | cut -f1)"
+            echo "عدد الجداول: $(zcat "$f" | grep -c '^CREATE TABLE')"
+            echo "عدد الدوال: $(zcat "$f" | grep -c '^CREATE FUNCTION')"
+            echo "عدد السياسات: $(zcat "$f" | grep -c '^CREATE POLICY')"
+            echo "عدد سطور البيانات: $(zcat "$f" | grep -c '^INSERT INTO\|^COPY ')"
+            echo "أول 5 سطور:"
+            zcat "$f" | head -5
+          done | tee /tmp/verify.txt
+          cat /tmp/verify.txt >> $GITHUB_STEP_SUMMARY
+
       - name: Upload backup (kept 30 days)
         uses: actions/upload-artifact@v4
         with:
