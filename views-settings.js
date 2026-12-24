@@ -15,6 +15,7 @@ window.VIEWS.settings = async function (main) {
     if (t) { S.cache.setTab = t.dataset.tab; route(); return; }
     if (e.target.id === 'saveCenter') { await saveCenter(); return; }
     if (e.target.id === 'saveOps') { await saveOps(); return; }
+    if (e.target.id === 'goSettle') { location.hash = '#/settle'; return; }
     if (e.target.id === 'addBranch') { branchForm(); return; }
     const eb = e.target.closest('[data-editbranch]');
     if (eb) { branchForm(S.branches.find(b => b.id === eb.dataset.editbranch)); return; }
@@ -172,7 +173,9 @@ window.VIEWS.settings = async function (main) {
           <td>${Number(t.commission_pct || 0)}%</td>
           <td>${S.groups.filter(g => g.teacher_id === t.id).length}</td>
           <td class="right"><button class="btn ghost sm" data-editteacher="${t.id}">تعديل</button></td></tr>`).join('') || '<tr><td colspan="5" class="empty">مفيش مدرسين لسه</td></tr>'}</tbody></table></div>
-      <div class="small muted" style="padding:10px 16px;border-top:1px solid var(--line)">النسبة بتتحسب من الدفعات الفعلية (المرحلة التانية: كشف النسب والتسوية).</div>
+      <div class="small muted" style="padding:10px 16px;border-top:1px solid var(--line);display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <span style="flex:1;min-width:180px">النسبة بتتحسب من الدفعات الفعلية — كشف النسب والتسوية الشهرية في شاشة «تسوية المدرسين».</span>
+        <button class="btn ghost sm" id="goSettle">تسوية الشهر</button></div>
     </div>`;
   }
 

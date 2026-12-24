@@ -191,6 +191,7 @@ function navItems() {
     items.push({ id: 'money', label: 'التحصيل', icon: 'money' });
     items.push({ id: 'cash', label: 'الخزنة', icon: 'cash' });
   }
+  if (r === 'owner') items.push({ id: 'settle', label: 'تسوية المدرسين', icon: 'report' });
   if (r === 'owner') items.push({ id: 'reports', label: 'التقارير', icon: 'report' });
   if (r === 'owner') {
     items.push({ id: 'log', label: 'السجل', icon: 'log' });
