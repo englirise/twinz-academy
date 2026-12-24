@@ -183,12 +183,12 @@ window.VIEWS.settings = async function (main) {
     const staff = await q(sb.from('profiles').select('*').order('created_at'));
     const myGroups = (p) => S.groups.filter(g => g.teacher_id && g.teacher_id === p.teacher_id);
     $('#staffList').innerHTML = `<div class="scroll-x"><table class="table">
-      <thead><tr><th>الاسم</th><th>الموبايل</th><th>الدور</th><th>المجموعات</th><th>الحالة</th><th></th></tr></thead>
+      <thead><tr><th>الاسم</th><th>الموبايل</th><th>الدور</th><th>المجموعات</th><th>الحالة</th><th style="position:sticky;left:0;background:var(--card)"></th></tr></thead>
       <tbody>${staff.map(p => `<tr><td><b>${esc(p.full_name)}</b></td><td class="mono">${esc(p.phone || '')}</td>
         <td><span class="chip ${p.role === 'owner' ? 'gold' : p.role === 'teacher' ? 'blue' : ''}">${ROLE_LABEL[p.role] || p.role}</span></td>
         <td class="small">${p.role === 'teacher' ? (myGroups(p).length ? myGroups(p).map(g => esc(g.name)).join('، ') : '<span class="muted">مفيش</span>') : '—'}</td>
         <td>${p.active ? '<span class="chip green">نشط</span>' : '<span class="chip red">موقوف</span>'}</td>
-        <td class="right nowrap">
+        <td class="right nowrap" style="position:sticky;left:0;background:var(--card);box-shadow:-6px 0 8px -6px rgba(15,27,45,.18)">
           <button class="btn ghost sm" data-resetpw="${p.id}" data-name="${esc(p.full_name)}">تغيير الباسورد</button>
           ${p.role === 'teacher' ? `<button class="btn ghost sm" data-groups="${p.id}">المجموعات</button>` : ''}
           ${p.id === S.me.id ? '' : `<button class="btn ${p.active ? 'danger' : 'ghost'} sm" data-toggle-staff="${p.id}" data-active="${p.active ? 1 : 0}">${p.active ? 'إيقاف' : 'تفعيل'}</button>
