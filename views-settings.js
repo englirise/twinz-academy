@@ -3,7 +3,7 @@
 window.VIEWS.settings = async function (main) {
   const tab = S.cache.setTab || 'center';
   S.cache.setTab = tab;
-  const tabs = [['center', 'السنتر'], ['subjects', 'المواد'], ['teachers', 'المدرسين'], ['staff', 'الحسابات'], ['months', 'الأشهر والأسعار'], ['ops', 'المصروفات والغياب']];
+  const tabs = [['center', 'السنتر'], ['subjects', 'المواد'], ['teachers', 'المدرسين'], ['staff', 'الحسابات'], ['months', 'الأشهر والأسعار'], ['ops', 'المصروفات والغياب'], ['branches', 'الفروع']];
 
   main.innerHTML = `
     <div class="page-head"><div class="grow"><h1>الإعدادات</h1><p>كل حاجة تتظبط من هنا — مدرسين، مواد، أسعار، حسابات</p></div></div>
@@ -15,6 +15,9 @@ window.VIEWS.settings = async function (main) {
     if (t) { S.cache.setTab = t.dataset.tab; route(); return; }
     if (e.target.id === 'saveCenter') { await saveCenter(); return; }
     if (e.target.id === 'saveOps') { await saveOps(); return; }
+    if (e.target.id === 'addBranch') { branchForm(); return; }
+    const eb = e.target.closest('[data-editbranch]');
+    if (eb) { branchForm(S.branches.find(b => b.id === eb.dataset.editbranch)); return; }
     if (e.target.id === 'addCat') { addCategory(); return; }
     const dc = e.target.closest('[data-delcat]');
     if (dc) { await delCategory(Number(dc.dataset.delcat)); return; }
@@ -208,6 +211,41 @@ window.VIEWS.settings = async function (main) {
     </div>`;
   }
 
+
+  if (tab === 'branches') {
+    const bs = S.branches || [];
+    body.innerHTML = `<div class="card">
+      <div class="card-head"><h2>الفروع</h2><div class="grow"></div><button class="btn sm" id="addBranch">+ فرع</button></div>
+      <div class="list">${bs.map(b => `<div class="li">
+        <div style="flex:1;min-width:0"><div class="name">${esc(b.name)} ${b.active ? '' : '<span class="chip red">موقوف</span>'}</div>
+          <div class="meta">${esc(b.phone || 'بدون تليفون')}${b.address ? ' · ' + esc(b.address) : ''}</div></div>
+        <button class="btn ghost sm" data-editbranch="${b.id}">تعديل</button></div>`).join('') || '<div class="empty">مفيش فروع — السنتر شغال على فرع واحد افتراضي</div>'}</div>
+      <div class="small muted" style="padding:12px 16px;border-top:1px solid var(--line)">الفروع اختيارية: لو عندك فرع واحد سيبها فاضية وكل حاجة تفضل زي ما هي. لما تضيف فروع، اربط كل موظف ومجموعة بفرعه من شاشاتهم، وتقدر تفلتر التقارير بالفرع.</div>
+    </div>`;
+  }
+
+  function branchForm(b) {
+    openModal(b ? 'تعديل فرع' : 'فرع جديد', `
+      <div class="field"><label>اسم الفرع *</label><input class="input" id="b_name" value="${esc(b ? b.name : '')}" placeholder="مثال: فرع المنصورة"></div>
+      <div class="row" style="gap:12px">
+        <div class="field" style="flex:1"><label>تليفون</label><input class="input mono" id="b_phone" value="${esc(b ? (b.phone || '') : '')}"></div>
+        <div class="field" style="flex:1"><label>العنوان</label><input class="input" id="b_address" value="${esc(b ? (b.address || '') : '')}"></div>
+      </div>
+      ${b ? `<div class="field"><label>الحالة</label><select class="input" id="b_active">
+        <option value="1" ${b.active ? 'selected' : ''}>نشط</option><option value="0" ${!b.active ? 'selected' : ''}>موقوف</option></select></div>` : ''}
+    `, `<button class="btn" id="saveBranch">حفظ</button><button class="btn ghost" data-act="close-modal">إلغاء</button>`);
+    $('#saveBranch').onclick = async () => {
+      const payload = { center_id: S.me.center_id, name: $('#b_name').value.trim(), phone: $('#b_phone').value.trim() || null, address: $('#b_address').value.trim() || null };
+      if (!payload.name) return toast('اكتب اسم الفرع', 'bad');
+      if (b) payload.active = $('#b_active').value === '1';
+      const res = b ? await sb.from('branches').update(payload).eq('id', b.id) : await sb.from('branches').insert(payload).select();
+      if (res.error) return toast(res.error.message, 'bad');
+      if (!b && res.data) S.branches = (S.branches || []).concat(res.data);
+      else S.branches = (S.branches || []).map(x => x.id === b.id ? { ...x, ...payload } : x);
+      closeModal(); toast('تم الحفظ', 'ok'); route();
+    };
+  }
+
   async function saveCenter() {
     const payload = { name: $('#c_name').value.trim(), phone: $('#c_phone').value.trim(), address: $('#c_address').value.trim() };
     if (!payload.name) return toast('اكتب اسم السنتر', 'bad');
@@ -304,6 +342,8 @@ window.VIEWS.settings = async function (main) {
         <div class="field" style="flex:1"><label>الدور</label><select class="input" id="st_role">
           <option value="secretary">سكرتير</option><option value="teacher">مدرس</option><option value="owner">مالك</option></select></div>
       </div>
+      ${(S.branches || []).length ? `<div class="field"><label>الفرع</label><select class="input" id="st_branch"><option value="">بدون فرع</option>
+        ${S.branches.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join('')}</select></div>` : ''}
       <div class="field" id="st_teacherWrap" style="display:none"><label>ربط بمدرس موجود (اختياري)</label><select class="input" id="st_teacher">
         <option value="">— إنشاء مدرس جديد بنفس الاسم —</option>${S.teachers.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select></div>
       <div class="info">الباسورد هيتولّد من النظام ويظهر لك مرة واحدة بعد الإنشاء — سلّمه للموظف وقتها.</div>
@@ -317,6 +357,9 @@ window.VIEWS.settings = async function (main) {
           p_phone: phone, p_password: null, p_full_name: name, p_role: $('#st_role').value,
           p_teacher_id: $('#st_teacher').value || null
         });
+        if ($('#st_branch') && $('#st_branch').value && r.user_id) {
+          await sb.from('profiles').update({ branch_id: $('#st_branch').value }).eq('id', r.user_id);
+        }
         await loadRefs();
         showPasswordOnce(name, phone, r.password, 'تم إنشاء الحساب');
       } catch (e) { toast(e.message, 'bad'); }

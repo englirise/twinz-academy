@@ -8,13 +8,20 @@ window.VIEWS.reports = async function (main) {
 
   main.innerHTML = `
     <div class="page-head"><div class="grow"><h1>التقارير الشهرية</h1><p>دخل ومصروف وحضور كل مجموعة</p></div>
+      ${(S.branches || []).length ? `<select class="input" id="repBranch" style="width:auto"><option value="">كل الفروع</option>
+        ${S.branches.map(b => `<option value="${b.id}" ${(S.cache.repBranch || '') === b.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select>` : ''}
       <select class="input" id="repMonth" style="width:auto">${months.map(m => `<option value="${m}" ${m === cur ? 'selected' : ''}>${monthLabel(m)}</option>`).join('')}</select>
-      <button class="btn sm" id="expExcel">تصدير Excel</button></div>
+      <button class="btn sm" id="expExcel">تصدير Excel</button>
+      <button class="btn ghost sm" id="fullBackup">نسخة كاملة من البيانات</button></div>
     <div id="repBody"><div class="empty">جارٍ التحميل…</div></div>`;
 
-  main.onchange = (e) => { if (e.target.id === 'repMonth') { S.cache.repMonth = e.target.value; route(); } };
+  main.onchange = (e) => {
+    if (e.target.id === 'repMonth') { S.cache.repMonth = e.target.value; route(); }
+    if (e.target.id === 'repBranch') { S.cache.repBranch = e.target.value; route(); }
+  };
   main.onclick = async (e) => {
     if (e.target.id === 'expExcel') exportMonthlyExcel(cur);
+    if (e.target.id === 'fullBackup') fullDataExport();
     const wb = e.target.closest('[data-waabs]');
     if (wb) {
       const a = (abs.students || []).find(x => x.student_id === wb.dataset.waabs);
@@ -26,7 +33,10 @@ window.VIEWS.reports = async function (main) {
     }
   };
 
-  const r = await callRpc('monthly_report', { p_month: cur });
+  const branch = (S.branches || []).length ? (S.cache.repBranch || null) : null;
+  const r = await callRpc('monthly_report', { p_month: cur, p_branch: branch });
+  let series = [];
+  try { series = await callRpc('month_series', { p_months: 6 }); } catch (e) { series = []; }
   let abs = { students: [] };
   try { abs = await callRpc('month_absences', { p_month: cur }); } catch (e) { abs = { students: [] }; }
   const net = Number(r.income || 0) - Number(r.expenses || 0);
@@ -85,8 +95,50 @@ window.VIEWS.reports = async function (main) {
           return total ? Math.round((Number(r.income) / total) * 100) + '%' : '—';
         })()}</b></div>
       </div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <div class="card-head"><h2>مقارنة آخر ٦ شهور</h2></div>
+      <div class="scroll-x"><table class="table">
+        <thead><tr><th>الشهر</th><th>الدخل</th><th>المصروف</th><th>الصافي</th><th>إيصالات</th><th>حضور</th><th>غياب</th></tr></thead>
+        <tbody>${(series || []).map(x => {
+          const net = Number(x.income) - Number(x.expenses);
+          return `<tr>
+            <td><b>${monthLabel(x.month)}</b></td>
+            <td class="mono">${money(x.income)}</td>
+            <td class="mono">${money(x.expenses)}</td>
+            <td class="mono" style="color:${net >= 0 ? 'var(--green)' : 'var(--red)'}"><b>${money(net)}</b></td>
+            <td>${x.receipts}</td>
+            <td>${x.attendance}</td>
+            <td>${x.absent}</td></tr>`;
+        }).join('') || '<tr><td colspan="7" class="empty">مفيش بيانات</td></tr>'}</tbody>
+      </table></div>
+      <div id="seriesChart" style="padding:14px 16px"></div>
     </div>`;
+  drawSeriesChart(series || []);
 };
+
+/* رسم بسيط بالـ SVG لمقارنة الشهور */
+function drawSeriesChart(series) {
+  const box = document.getElementById('seriesChart');
+  if (!box || !series.length) return;
+  const W = 640, H = 180, pad = 28;
+  const max = Math.max(1, ...series.map(s => Math.max(Number(s.income), Number(s.expenses))));
+  const bw = (W - pad * 2) / series.length;
+  const bars = series.map((s, i) => {
+    const x = pad + i * bw + bw * 0.15;
+    const hi = Math.round((Number(s.income) / max) * (H - pad * 2));
+    const he = Math.round((Number(s.expenses) / max) * (H - pad * 2));
+    return `<rect x="${x}" y="${H - pad - hi}" width="${bw * 0.32}" height="${hi}" fill="#2E7D5B" rx="3"></rect>
+      <rect x="${x + bw * 0.36}" y="${H - pad - he}" width="${bw * 0.32}" height="${he}" fill="#C0503A" rx="3"></rect>
+      <text x="${x + bw * 0.34}" y="${H - 8}" font-size="10" fill="#6B7A90" text-anchor="middle">${monthLabel(s.month).split(' ')[0]}</text>`;
+  }).join('');
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;max-width:680px;display:block;margin:auto">
+    ${bars}
+    <text x="${pad}" y="14" font-size="11" fill="#2E7D5B">■ دخل</text>
+    <text x="${pad + 60}" y="14" font-size="11" fill="#C0503A">■ مصروف</text>
+  </svg>`;
+}
 
 async function exportMonthlyExcel(month) {
   try {
@@ -130,4 +182,35 @@ async function exportMonthlyExcel(month) {
     XLSX.writeFile(wb, `twinz-report-${month}.xlsx`);
     toast('تم تصدير التقرير', 'ok');
   } catch (e) { toast('تعذر التصدير: ' + e.message, 'bad'); }
+}
+
+
+/* ---------- نسخة كاملة من البيانات (كل الجداول في ملف Excel) ---------- */
+async function fullDataExport() {
+  if (typeof XLSX === 'undefined') return toast('مكتبة Excel لسه بتحمّل — حاول تاني', 'bad');
+  toast('جارٍ تجهيز الملف…', '');
+  const tables = [
+    ['students', sb.from('students').select('*').order('created_at')],
+    ['groups', sb.from('groups').select('*')],
+    ['teachers', sb.from('teachers').select('*')],
+    ['subjects', sb.from('subjects').select('*')],
+    ['payments', sb.from('payments').select('*').order('paid_at')],
+    ['expenses', sb.from('expenses').select('*').order('spent_on')],
+    ['attendance', sb.from('attendance').select('*').order('session_date')],
+    ['scan_log', sb.from('scan_log').select('*').order('created_at')],
+    ['cash_sessions', sb.from('cash_sessions').select('*').order('session_date')],
+    ['branches', sb.from('branches').select('*')],
+    ['alerts', sb.from('alerts').select('*').order('created_at')],
+    ['audit_log', sb.from('audit_log').select('*').order('created_at')]
+  ];
+  const wb = XLSX.utils.book_new();
+  for (const [name, pr] of tables) {
+    try {
+      const { data } = await pr;
+      const rows = (data && data.length) ? data : [{ '—': 'لا توجد بيانات' }];
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), name.slice(0, 31));
+    } catch (e) { /* تجاهل الجدول لو مش متاح */ }
+  }
+  XLSX.writeFile(wb, `twinz-data-${new Date().toISOString().slice(0, 10)}.xlsx`);
+  toast('تم تحميل نسخة البيانات', 'ok');
 }

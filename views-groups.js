@@ -66,6 +66,8 @@ function openGroupForm(group) {
         <div class="small muted" style="margin-top:4px">لو الاسم مش موجود، هيتعمل مدرس جديد بنفس الاسم. سيبها فاضية لو مفيش مدرس لسه.</div>
       </div>
     </div>
+    ${(S.branches || []).length ? `<div class="field"><label>الفرع</label><select class="input" id="g_branch"><option value="">بدون فرع</option>
+      ${S.branches.map(b => `<option value="${b.id}" ${g && g.branch_id === b.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select></div>` : ''}
     <div class="field"><label>أيام الحصة</label>
       <div class="row tight" id="g_days">${DAYS.map(([k, v]) => `<button type="button" class="chip ${days.has(k) ? 'gold' : ''}" data-day="${k}" style="cursor:pointer;padding:7px 12px">${v}</button>`).join('')}</div>
     </div>
@@ -111,6 +113,7 @@ function openGroupForm(group) {
       name: $('#g_name').value.trim(),
       subject_id: $('#g_subject').value || null,
       teacher_id: teacherId,
+      branch_id: ($('#g_branch') ? ($('#g_branch').value || null) : null),
       days: Array.from(days),
       time: $('#g_time').value.trim() || null,
       monthly_fee: Number($('#g_fee').value || 0),
