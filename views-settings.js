@@ -182,18 +182,30 @@ window.VIEWS.settings = async function (main) {
       <div class="small muted" style="padding:12px 16px;border-top:1px solid var(--line)">المالك بس هو اللي يغيّر باسورد أي حساب (يكتبه بنفسه أو يولّده)، والباسورد بيظهر له <b>مرة واحدة بس</b> بعد الحفظ — والتغيير متحقق في قاعدة البيانات، مش في الواجهة. السكرتير مايقدرش يحذف ولا يغيّر أسعار ولا يلغي دفعات، والمدرس بيشوف مجموعاته بس — كله متحقق في قاعدة البيانات.</div></div>`;
     const staff = await q(sb.from('profiles').select('*').order('created_at'));
     const myGroups = (p) => S.groups.filter(g => g.teacher_id && g.teacher_id === p.teacher_id);
-    $('#staffList').innerHTML = `<div class="scroll-x"><table class="table">
-      <thead><tr><th>الاسم</th><th>الموبايل</th><th>الدور</th><th>المجموعات</th><th>الحالة</th><th style="position:sticky;left:0;background:var(--card)"></th></tr></thead>
-      <tbody>${staff.map(p => `<tr><td><b>${esc(p.full_name)}</b></td><td class="mono">${esc(p.phone || '')}</td>
-        <td><span class="chip ${p.role === 'owner' ? 'gold' : p.role === 'teacher' ? 'blue' : ''}">${ROLE_LABEL[p.role] || p.role}</span></td>
-        <td class="small">${p.role === 'teacher' ? (myGroups(p).length ? myGroups(p).map(g => esc(g.name)).join('، ') : '<span class="muted">مفيش</span>') : '—'}</td>
-        <td>${p.active ? '<span class="chip green">نشط</span>' : '<span class="chip red">موقوف</span>'}</td>
-        <td class="right nowrap" style="position:sticky;left:0;background:var(--card);box-shadow:-6px 0 8px -6px rgba(15,27,45,.18)">
-          <button class="btn ghost sm" data-resetpw="${p.id}" data-name="${esc(p.full_name)}">تغيير الباسورد</button>
+    const roleChip = (p) => `<span class="chip ${p.role === 'owner' ? 'gold' : p.role === 'teacher' ? 'blue' : ''}">${ROLE_LABEL[p.role] || p.role}</span>`;
+    const actBtns = (p) => `<button class="btn ghost sm" data-resetpw="${p.id}" data-name="${esc(p.full_name)}">تغيير الباسورد</button>
           ${p.role === 'teacher' ? `<button class="btn ghost sm" data-groups="${p.id}">المجموعات</button>` : ''}
           ${p.id === S.me.id ? '' : `<button class="btn ${p.active ? 'danger' : 'ghost'} sm" data-toggle-staff="${p.id}" data-active="${p.active ? 1 : 0}">${p.active ? 'إيقاف' : 'تفعيل'}</button>
-          <button class="btn danger sm" data-del-staff="${p.id}" data-name="${esc(p.full_name)}">حذف</button>`}
-        </td></tr>`).join('')}</tbody></table></div>`;
+          <button class="btn danger sm" data-del-staff="${p.id}" data-name="${esc(p.full_name)}">حذف</button>`}`;
+    if (window.innerWidth < 760) {
+      $('#staffList').innerHTML = `<div class="list" style="padding:8px 0">${staff.map(p => `
+        <div class="card pad" style="margin:10px 12px">
+          <div class="row" style="justify-content:space-between;align-items:flex-start">
+            <div><b>${esc(p.full_name)}</b><div class="small muted mono">${esc(p.phone || '')}</div></div>
+            <div style="text-align:left">${roleChip(p)}<div style="margin-top:6px">${p.active ? '<span class="chip green">نشط</span>' : '<span class="chip red">موقوف</span>'}</div></div>
+          </div>
+          ${p.role === 'teacher' ? `<div class="small muted" style="margin-top:8px">المجموعات: ${myGroups(p).length ? myGroups(p).map(g => esc(g.name)).join('، ') : 'مفيش'}</div>` : ''}
+          <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:12px">${actBtns(p)}</div>
+        </div>`).join('')}</div>`;
+    } else {
+      $('#staffList').innerHTML = `<div class="scroll-x"><table class="table">
+      <thead><tr><th>الاسم</th><th>الموبايل</th><th>الدور</th><th>المجموعات</th><th>الحالة</th><th></th></tr></thead>
+      <tbody>${staff.map(p => `<tr><td><b>${esc(p.full_name)}</b></td><td class="mono">${esc(p.phone || '')}</td>
+        <td>${roleChip(p)}</td>
+        <td class="small">${p.role === 'teacher' ? (myGroups(p).length ? myGroups(p).map(g => esc(g.name)).join('، ') : '<span class="muted">مفيش</span>') : '—'}</td>
+        <td>${p.active ? '<span class="chip green">نشط</span>' : '<span class="chip red">موقوف</span>'}</td>
+        <td class="right nowrap">${actBtns(p)}</td></tr>`).join('')}</tbody></table></div>`;
+    }
   }
 
   if (tab === 'months') {
