@@ -40,7 +40,7 @@ window.VIEWS.home = async function (main) {
   main.innerHTML = `
     <div class="page-head">
       <div class="grow">
-        <h1>أهلاً، ${esc((S.me.full_name || '').split(' ')[0] || '')}</h1>
+        <h1>أهلاً، ${esc((S.me.full_name || '').replace(/^(أ\.|د\.|م\.|أستاذ|دكتور|مهندس)\s*/,'') || S.me.full_name || '')}</h1>
         <p>${dateLabel(todayISO())}</p>
       </div>
       ${isOwner && S.alerts ? `<button class="btn ghost sm" data-goto="log">🔔 ${S.alerts} تنبيه جديد</button>` : ''}
