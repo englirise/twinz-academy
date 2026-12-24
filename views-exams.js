@@ -167,7 +167,7 @@ async function openStudentGrades(studentId) {
   const rows = (g.exams || []).map(x => `<tr>
     <td><b>${esc(x.name)}</b><div class="small muted">${esc(x.group || '')}</div></td>
     <td class="small">${esc(x.date)}</td>
-    <td class="mono">${x.score == null ? '—' : money(x.score)} / ${money(x.max_score)}</td>
+    <td class="mono">${x.score == null ? '—' : money(x.score) + '/' + money(x.max_score)}</td>
     <td>${x.pct == null ? '—' : `<span class="chip ${x.pct >= 75 ? 'green' : x.pct >= 50 ? 'gold' : 'red'}">${x.pct}%</span>`}</td>
     <td class="small muted">${esc(x.note || '')}</td></tr>`).join('');
 
@@ -285,7 +285,7 @@ function printStudentLevel(d) {
   const pc = (S.settings && S.settings.primary_color) || '#0B1B33';
   const logo = (S.settings && S.settings.logo) ? `<img src="${esc(S.settings.logo)}" style="height:40px">` : '';
   const rows = (d.exams || []).filter(x => x.score != null).map(x =>
-    `<tr><td>${esc(x.name)}</td><td>${esc(x.date)}</td><td>${money(x.score)} / ${money(x.max_score)}</td><td>${x.pct == null ? '—' : x.pct + '%'}</td></tr>`).join('');
+    `<tr><td>${esc(x.name)}</td><td>${esc(x.date)}</td><td>${money(x.score)}/${money(x.max_score)}</td><td>${x.pct == null ? '—' : x.pct + '%'}</td></tr>`).join('');
   const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>مستوى ${esc(s.name)}</title>
   <style>body{font-family:'Cairo',Arial,sans-serif;padding:26px;color:#0F1B2D}
   .brand{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid ${pc};padding-bottom:10px;margin-bottom:14px}
@@ -334,7 +334,7 @@ async function openParentPortalDraft(studentId) {
       <div class="small muted">كود ${esc(s.code)} · ${esc((s.groups && s.groups.name) || 'بدون مجموعة')}</div>
       <div class="divider"></div>
       <div class="row" style="justify-content:space-between"><span class="small muted">الحضور الشهر ده</span><b>${att ? att.attended + ' من ' + att.sessions_expected + ' (' + att.pct + '%)' : '—'}</b></div>
-      <div class="row" style="justify-content:space-between"><span class="small muted">الغياب / التأخير</span><b>${att ? att.absent + ' / ' + att.late : '—'}</b></div>
+      <div class="row" style="justify-content:space-between"><span class="small muted">الغياب / التأخير</span><b>${att ? att.absent + ' غياب · ' + att.late + ' تأخير' : '—'}</b></div>
       <div class="row" style="justify-content:space-between"><span class="small muted">متوسط الدرجات</span><b>${gr && gr.average_pct != null ? gr.average_pct + '%' : '—'}</b></div>
       <div class="row" style="justify-content:space-between"><span class="small muted">الاشتراك</span><b>${esc('—')}</b></div>
     </div>
