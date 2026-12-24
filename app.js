@@ -217,6 +217,7 @@ function go(view, params = {}) {
   location.hash = '#/' + view + (params.id ? '/' + params.id : '');
 }
 function route() {
+  closeModal();
   const h = (location.hash || '#/home').replace(/^#\/?/, '');
   const [view, id] = h.split('/');
   const allowed = navItems().map(i => i.id);
@@ -237,7 +238,7 @@ window.addEventListener('hashchange', () => { if (S.me) route(); });
 
 document.addEventListener('click', async (e) => {
   const nav = e.target.closest('[data-nav]');
-  if (nav) { go(nav.dataset.nav); return; }
+  if (nav) { closeModal(); go(nav.dataset.nav); return; }
   const act = e.target.closest('[data-act]');
   if (!act) return;
   const a = act.dataset.act;
