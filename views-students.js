@@ -296,11 +296,17 @@ async function openStatement(id) {
   `, `<button class="btn" id="printStmt">طباعة / PDF</button>
       ${att ? `<button class="btn ghost" id="attRep">تقرير الحضور</button>
       <button class="btn ghost" id="waAbsence">رسالة غياب</button>` : ''}
+      <button class="btn ghost" id="gradesBtn">كشف الدرجات</button>
+      <button class="btn ghost" id="levelBtn">مستوى الطالب</button>
+      ${S.me.role === 'owner' ? `<button class="btn ghost" id="portalBtn">بوابة ولي الأمر (مسودة)</button>` : ''}
       <button class="btn gold" id="waStmt">إرسال واتساب</button>
       <button class="btn ghost" data-act="close-modal">إغلاق</button>`, { wide: true });
 
   $('#printStmt').onclick = () => printStatement(st);
   if (att && $('#attRep')) $('#attRep').onclick = () => openAttendanceReport(id, att);
+  if ($('#gradesBtn')) $('#gradesBtn').onclick = () => openStudentGrades(id);
+  if ($('#levelBtn')) $('#levelBtn').onclick = () => openStudentLevel(id);
+  if ($('#portalBtn')) $('#portalBtn').onclick = () => openParentPortalDraft(id);
   if (att && $('#waAbsence')) $('#waAbsence').onclick = () => sendAbsenceWhatsApp(s, att);
   $('#waStmt').onclick = () => {
     const phone = String(s.parent_phone || s.phone || '').replace(/\D/g, '');
