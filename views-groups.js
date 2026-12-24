@@ -34,7 +34,9 @@ window.VIEWS.groups = async function (main) {
             <span>👨‍🏫 ${esc(t ? t.name : 'بدون مدرس')}</span>
             <span>👥 ${counts[g.id] || 0}${g.capacity ? ' / ' + g.capacity : ''} طالب</span>
           </div>
-          ${isAdmin ? `<button class="btn ghost sm" data-editg="${g.id}">تعديل المجموعة</button>` : ''}
+          ${isAdmin ? `<div class="row" style="gap:8px">
+            <button class="btn ghost sm" data-editg="${g.id}">تعديل المجموعة</button>
+            <button class="btn ghost sm" data-printcards="${g.id}">طباعة الكروت</button></div>` : ''}
         </div>`;
       }).join('') || '<div class="card pad empty">مفيش مجموعات لسه</div>'}
     </div>`;
@@ -43,6 +45,8 @@ window.VIEWS.groups = async function (main) {
     if (e.target.id === 'addGroup') { openGroupForm(); return; }
     const ed = e.target.closest('[data-editg]');
     if (ed) openGroupForm(S.groups.find(g => g.id === ed.dataset.editg));
+    const pc = e.target.closest('[data-printcards]');
+    if (pc) printGroupCards(pc.dataset.printcards);
   };
 };
 

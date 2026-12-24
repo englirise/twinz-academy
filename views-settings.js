@@ -3,7 +3,7 @@
 window.VIEWS.settings = async function (main) {
   const tab = S.cache.setTab || 'center';
   S.cache.setTab = tab;
-  const tabs = [['center', 'السنتر'], ['subjects', 'المواد'], ['teachers', 'المدرسين'], ['staff', 'الحسابات'], ['months', 'الأشهر والأسعار']];
+  const tabs = [['center', 'السنتر'], ['subjects', 'المواد'], ['teachers', 'المدرسين'], ['staff', 'الحسابات'], ['months', 'الأشهر والأسعار'], ['ops', 'المصروفات والغياب']];
 
   main.innerHTML = `
     <div class="page-head"><div class="grow"><h1>الإعدادات</h1><p>كل حاجة تتظبط من هنا — مدرسين، مواد، أسعار، حسابات</p></div></div>
@@ -14,6 +14,12 @@ window.VIEWS.settings = async function (main) {
     const t = e.target.closest('[data-tab]');
     if (t) { S.cache.setTab = t.dataset.tab; route(); return; }
     if (e.target.id === 'saveCenter') { await saveCenter(); return; }
+    if (e.target.id === 'saveOps') { await saveOps(); return; }
+    if (e.target.id === 'addCat') { addCategory(); return; }
+    const dc = e.target.closest('[data-delcat]');
+    if (dc) { await delCategory(Number(dc.dataset.delcat)); return; }
+    if (e.target.id === 'logoPick') { $('#logoFile').click(); return; }
+    if (e.target.id === 'logoClear') { S.cache.logoNew = ''; renderLogoBox(); return; }
     if (e.target.id === 'addSubject') { addSubject(); return; }
     if (e.target.id === 'addTeacher') { teacherForm(); return; }
     if (e.target.id === 'addStaff') { staffForm(); return; }
@@ -39,13 +45,107 @@ window.VIEWS.settings = async function (main) {
 
   if (tab === 'center') {
     const c = S.center || {};
-    body.innerHTML = `<div class="card pad" style="max-width:620px">
+    const st = S.settings || {};
+    body.innerHTML = `<div class="card pad" style="max-width:680px">
       <div class="field"><label>اسم السنتر</label><input class="input" id="c_name" value="${esc(c.name || '')}"></div>
-      <div class="field"><label>تليفون السنتر</label><input class="input mono" id="c_phone" value="${esc(c.phone || '')}"></div>
-      <div class="field"><label>العنوان</label><input class="input" id="c_address" value="${esc(c.address || '')}"></div>
+      <div class="row" style="gap:12px">
+        <div class="field" style="flex:1"><label>تليفون السنتر</label><input class="input mono" id="c_phone" value="${esc(c.phone || '')}"></div>
+        <div class="field" style="flex:1"><label>العنوان</label><input class="input" id="c_address" value="${esc(c.address || '')}"></div>
+      </div>
+      <div class="divider"></div>
+      <b>شعار السنتر</b>
+      <div class="small muted" style="margin:4px 0 8px">الشعار بيظهر في كارت الطالب والتقارير المطبوعة. صورة مربعة أفضل.</div>
+      <div id="logoBox"></div>
+      <input type="file" id="logoFile" accept="image/*" class="hidden">
+      <div class="divider"></div>
+      <b>ألوان السنتر</b>
+      <div class="row" style="gap:12px;margin-top:8px">
+        <div class="field" style="flex:1"><label>اللون الأساسي</label><input type="color" class="input" id="c_primary" value="${esc(st.primary_color || '#0B1B33')}" style="height:44px;padding:4px"></div>
+        <div class="field" style="flex:1"><label>لون التمييز</label><input type="color" class="input" id="c_accent" value="${esc(st.accent_color || '#D9A521')}" style="height:44px;padding:4px"></div>
+      </div>
+      <div class="field"><label>مقاس طباعة الكارت</label>
+        <select class="input" id="c_cardsize">
+          <option value="cr80" ${(st.card_size || 'cr80') === 'cr80' ? 'selected' : ''}>بطاقة CR80 (٨٥.٦ × ٥٤ مم) — كارت واحد في الصفحة</option>
+          <option value="a4" ${st.card_size === 'a4' ? 'selected' : ''}>ورقة A4 — ٨ كروت في الصفحة</option>
+        </select></div>
       <button class="btn" id="saveCenter">حفظ</button>
       <div class="divider"></div>
       <div class="small muted">الدخول للنظام برقم الموبايل + كلمة المرور. حسابات الموظفين بتتعمل من تاب «الحسابات».</div>
+    </div>`;
+
+    S.cache.logoNew = undefined;
+    renderLogoBox();
+    $('#logoFile').onchange = async (ev) => {
+      const f = ev.target.files && ev.target.files[0];
+      if (!f) return;
+      try { S.cache.logoNew = await shrinkImage(f, 320); renderLogoBox(); }
+      catch (err) { toast('تعذر قراءة الصورة', 'bad'); }
+    };
+    $('#c_primary').oninput = (e) => { document.documentElement.style.setProperty('--navy', e.target.value); };
+  }
+
+  function currentLogo() {
+    return S.cache.logoNew !== undefined ? S.cache.logoNew : ((S.settings && S.settings.logo) || '');
+  }
+  function renderLogoBox() {
+    const box = $('#logoBox');
+    if (!box) return;
+    const logo = currentLogo();
+    box.innerHTML = `<div class="row" style="gap:12px;align-items:center">
+      <div style="width:74px;height:74px;border:1px dashed var(--line);border-radius:12px;display:grid;place-items:center;overflow:hidden;background:#fff">
+        ${logo ? `<img src="${esc(logo)}" style="max-width:100%;max-height:100%">` : '<span class="small muted">بدون</span>'}
+      </div>
+      <div class="row" style="gap:8px">
+        <button class="btn sm" id="logoPick">اختيار صورة</button>
+        ${logo ? `<button class="btn ghost sm" id="logoClear">شيل الشعار</button>` : ''}
+      </div>
+    </div>`;
+  }
+
+  /* ضغط الصورة وتحويلها data URL */
+  function shrinkImage(file, maxSide) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => {
+        const im = new Image();
+        im.onload = () => {
+          const sc = Math.min(1, maxSide / Math.max(im.width, im.height));
+          const w = Math.round(im.width * sc), h = Math.round(im.height * sc);
+          const cv = document.createElement('canvas');
+          cv.width = w; cv.height = h;
+          const cx = cv.getContext('2d');
+          cx.fillStyle = '#fff'; cx.fillRect(0, 0, w, h);
+          cx.drawImage(im, 0, 0, w, h);
+          resolve(cv.toDataURL('image/png'));
+        };
+        im.onerror = () => reject(new Error('image'));
+        im.src = r.result;
+      };
+      r.onerror = () => reject(new Error('read'));
+      r.readAsDataURL(file);
+    });
+  }
+
+  if (tab === 'ops') {
+    const st = S.settings || {};
+    const cats = st.expense_categories || ['إيجار', 'كهربا', 'مرتبات', 'مستلزمات', 'غيرها'];
+    body.innerHTML = `<div class="card pad" style="max-width:680px">
+      <b>تصنيفات المصروف</b>
+      <div class="small muted" style="margin:4px 0 10px">التصنيفات دي بتظهر في شاشة المصروف وفي تقرير الشهر.</div>
+      <div class="row tight" id="catList" style="margin-bottom:10px">${cats.map((c, i) => `<span class="chip gold" style="padding:6px 10px">${esc(c)}
+        <button data-delcat="${i}" style="border:none;background:none;cursor:pointer;color:#8A6410;font-weight:800">×</button></span>`).join('') || '<span class="muted small">مفيش تصنيفات</span>'}</div>
+      <div class="row" style="gap:8px"><input class="input" id="newCat" placeholder="تصنيف جديد (مثال: مواصلات)" style="flex:1">
+        <button class="btn sm" id="addCat">إضافة</button></div>
+      <div class="divider"></div>
+      <b>رسالة الغياب لولي الأمر</b>
+      <div class="small muted" style="margin:4px 0 8px">دي الرسالة الجاهزة اللي بتتبعت واتساب من كشف حساب الطالب. لو سيبتها فاضية، النظام بيستخدم نص افتراضي.</div>
+      <div class="field"><textarea class="input" id="absMsg" rows="4" placeholder="غيّبت النهاردة يا {student} — مجموعة {group}. كلمنا لو فيه عذر.">${esc(st.absence_message || '')}</textarea></div>
+      <div class="small muted" style="margin-bottom:10px">المتغيرات: {student} اسم الطالب · {group} المجموعة · {center} اسم السنتر · {date} التاريخ</div>
+      <div class="divider"></div>
+      <b>نسبة المدرسين الافتراضية</b>
+      <div class="small muted" style="margin:4px 0 8px">سيبها فاضية لو لسه محددتش. النسبة بتتظبط لكل مدرس على حدة من تاب «المدرسين».</div>
+      <div class="field"><input class="input mono" id="tPct" inputmode="decimal" placeholder="فاضية" value="${st.teacher_commission_pct == null ? '' : st.teacher_commission_pct}"></div>
+      <button class="btn" id="saveOps">حفظ</button>
     </div>`;
   }
 
@@ -114,7 +214,50 @@ window.VIEWS.settings = async function (main) {
     const { error } = await sb.from('centers').update(payload).eq('id', S.center.id);
     if (error) return toast(error.message, 'bad');
     S.center = { ...S.center, ...payload };
+    const sp = {
+      center_id: S.center.id,
+      logo: currentLogo() || null,
+      primary_color: $('#c_primary').value,
+      accent_color: $('#c_accent').value,
+      card_size: $('#c_cardsize').value
+    };
+    const r2 = await sb.from('settings').upsert(sp, { onConflict: 'center_id' });
+    if (r2.error) return toast('السنتر اتحفظ بس الإعدادات لأ: ' + r2.error.message, 'bad');
+    S.settings = { ...S.settings, ...sp };
+    document.documentElement.style.setProperty('--navy', sp.primary_color);
+    document.documentElement.style.setProperty('--gold', sp.accent_color);
     toast('تم الحفظ', 'ok'); renderShell();
+  }
+
+  async function saveOps() {
+    const pct = $('#tPct').value.trim();
+    const sp = {
+      center_id: S.center.id,
+      expense_categories: (S.settings.expense_categories || []).length ? S.settings.expense_categories : ['إيجار', 'كهربا', 'مرتبات', 'مستلزمات', 'غيرها'],
+      absence_message: $('#absMsg').value.trim() || null,
+      teacher_commission_pct: pct === '' ? null : Number(pct)
+    };
+    const r = await sb.from('settings').upsert(sp, { onConflict: 'center_id' });
+    if (r.error) return toast(r.error.message, 'bad');
+    S.settings = { ...S.settings, ...sp };
+    toast('تم الحفظ', 'ok');
+  }
+  async function addCategory() {
+    const v = ($('#newCat').value || '').trim();
+    if (!v) return;
+    const cats = (S.settings.expense_categories || ['إيجار', 'كهربا', 'مرتبات', 'مستلزمات', 'غيرها']).slice();
+    if (cats.includes(v)) return toast('التصنيف موجود', 'bad');
+    cats.push(v);
+    const r = await sb.from('settings').upsert({ center_id: S.center.id, expense_categories: cats }, { onConflict: 'center_id' });
+    if (r.error) return toast(r.error.message, 'bad');
+    S.settings.expense_categories = cats; route();
+  }
+  async function delCategory(i) {
+    const cats = (S.settings.expense_categories || []).slice();
+    cats.splice(i, 1);
+    const r = await sb.from('settings').upsert({ center_id: S.center.id, expense_categories: cats }, { onConflict: 'center_id' });
+    if (r.error) return toast(r.error.message, 'bad');
+    S.settings.expense_categories = cats; route();
   }
   function addSubject() {
     openModal('إضافة مادة', `<div class="field"><label>اسم المادة</label><input class="input" id="subj_name" placeholder="مثال: لغة فرنسية"></div>

@@ -320,7 +320,7 @@ function openExpenseForm(date) {
     <div class="field"><label>البيان *</label><input class="input" id="x_title" placeholder="مثال: كهربا / أدوات"></div>
     <div class="row" style="gap:12px">
       <div class="field" style="flex:1"><label>المبلغ *</label><input class="input mono" id="x_amount" inputmode="numeric"></div>
-      <div class="field" style="flex:1"><label>التصنيف</label><input class="input" id="x_cat" value="عام"></div>
+      <div class="field" style="flex:1"><label>التصنيف</label><select class="input" id="x_cat">${(S.settings.expense_categories || ['إيجار','كهربا','مرتبات','مستلزمات','غيرها']).map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}</select></div>
     </div>
     <div class="field"><label>التاريخ</label><input type="date" class="input" id="x_date" value="${date}"></div>
     <div class="field"><label>ملاحظة</label><input class="input" id="x_note"></div>
@@ -329,7 +329,7 @@ function openExpenseForm(date) {
     const title = $('#x_title').value.trim(), amount = Number($('#x_amount').value || 0);
     if (!title || !amount) return toast('اكتب البيان والمبلغ', 'bad');
     try {
-      await callRpc('record_expense', { p_title: title, p_amount: amount, p_category: $('#x_cat').value || 'عام', p_spent_on: $('#x_date').value, p_note: $('#x_note').value || null });
+      await callRpc('record_expense', { p_title: title, p_amount: amount, p_category: $('#x_cat').value || null, p_spent_on: $('#x_date').value, p_note: $('#x_note').value || null });
       closeModal(); toast('تم تسجيل المصروف', 'ok'); route();
     } catch (e) { toast(e.message, 'bad'); }
   };

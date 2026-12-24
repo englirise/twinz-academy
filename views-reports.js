@@ -13,9 +13,22 @@ window.VIEWS.reports = async function (main) {
     <div id="repBody"><div class="empty">جارٍ التحميل…</div></div>`;
 
   main.onchange = (e) => { if (e.target.id === 'repMonth') { S.cache.repMonth = e.target.value; route(); } };
-  main.onclick = (e) => { if (e.target.id === 'expExcel') exportMonthlyExcel(cur); };
+  main.onclick = async (e) => {
+    if (e.target.id === 'expExcel') exportMonthlyExcel(cur);
+    const wb = e.target.closest('[data-waabs]');
+    if (wb) {
+      const a = (abs.students || []).find(x => x.student_id === wb.dataset.waabs);
+      if (!a) return;
+      const txt = `غياب — ${(S.center && S.center.name) || ''}\nالطالب: ${a.student_name} (كود ${a.code})\nغاب ${a.absences} مرة في ${monthLabel(cur)}\nالتواريخ: ${(a.dates || []).join(' · ')}\nلو فيه عذر كلمنا.`;
+      const link = waLink(a.parent_phone, txt);
+      if (!link) return toast('مفيش رقم لولي الأمر', 'bad');
+      window.open(link, '_blank');
+    }
+  };
 
   const r = await callRpc('monthly_report', { p_month: cur });
+  let abs = { students: [] };
+  try { abs = await callRpc('month_absences', { p_month: cur }); } catch (e) { abs = { students: [] }; }
   const net = Number(r.income || 0) - Number(r.expenses || 0);
   const groups = r.groups || [];
 
@@ -43,6 +56,22 @@ window.VIEWS.reports = async function (main) {
             <td>${g.marked ? `<span class="chip ${rate >= 75 ? 'green' : rate >= 50 ? 'gold' : 'red'}">${rate}%</span>` : '<span class="muted">—</span>'}</td>
             <td class="mono">${money(g.collected)}</td></tr>`;
         }).join('') || '<tr><td colspan="6" class="empty">مفيش مجموعات</td></tr>'}</tbody>
+      </table></div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <div class="card-head"><h2>غياب ${monthLabel(cur)} — رسالة لولي الأمر</h2><div class="grow"></div>
+        <span class="chip ${abs.students.length ? 'red' : 'green'}">${abs.students.length} طالب</span></div>
+      <div class="scroll-x"><table class="table">
+        <thead><tr><th>الطالب</th><th>المجموعة</th><th>مرات الغياب</th><th>التواريخ</th><th>ولي الأمر</th><th></th></tr></thead>
+        <tbody>${(abs.students || []).map(a => `<tr>
+          <td><b>${esc(a.student_name)}</b> <span class="small muted">${esc(a.code)}</span></td>
+          <td class="small">${esc(a.group_name || '—')}</td>
+          <td><span class="chip red">${a.absences}</span></td>
+          <td class="small muted">${esc((a.dates || []).join(' · '))}</td>
+          <td class="mono small">${esc(a.parent_phone || '—')}</td>
+          <td class="right"><button class="btn gold sm" data-waabs="${esc(a.student_id)}">واتساب</button></td></tr>`).join('')
+          || '<tr><td colspan="6" class="empty">مفيش غياب الشهر ده 👌</td></tr>'}</tbody>
       </table></div>
     </div>
 

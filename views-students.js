@@ -245,9 +245,10 @@ window.openImport = function () {
 
 /* ---------- كشف حساب طالب ---------- */
 async function openStatement(id) {
-  let st;
+  let st, att = null;
   try { st = await callRpc('student_statement', { p_student: id }); }
   catch (e) { return toast(e.message, 'bad'); }
+  try { att = await callRpc('student_attendance_report', { p_student: id, p_month: monthKey() }); } catch (e) { att = null; }
   const s = st.student, g = st.group;
   const rows = (st.payments || []).map(p => `
     <tr style="${p.voided ? 'opacity:.55' : ''}">
@@ -285,12 +286,22 @@ async function openStatement(id) {
         <thead><tr><th>إيصال</th><th>الشهر</th><th>ساري لحد</th><th>المبلغ</th><th>المدفوع</th><th>استلمها</th><th>التاريخ</th><th></th></tr></thead>
         <tbody>${rows || '<tr><td colspan="8" class="empty">مفيش دفعات</td></tr>'}</tbody>
       </table></div>
+      ${att ? `<div class="divider"></div>
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <b>حضور ${monthLabel(att.month)}</b>
+        <span class="chip ${att.pct >= 75 ? 'green' : att.pct >= 50 ? 'gold' : 'red'}">${att.attended} من ${att.sessions_expected} حصة · ${att.pct}%</span>
+      </div>
+      <div class="small muted" style="margin-top:6px">حضر ${att.present}${att.late ? ' · متأخر ' + att.late : ''}${att.excused ? ' · بعذر ' + att.excused : ''} · غاب ${att.absent}${att.absent_dates && att.absent_dates.length ? ' (' + att.absent_dates.slice(0, 6).join(' · ') + ')' : ''}</div>` : ''}
     </div>
   `, `<button class="btn" id="printStmt">طباعة / PDF</button>
+      ${att ? `<button class="btn ghost" id="attRep">تقرير الحضور</button>
+      <button class="btn ghost" id="waAbsence">رسالة غياب</button>` : ''}
       <button class="btn gold" id="waStmt">إرسال واتساب</button>
       <button class="btn ghost" data-act="close-modal">إغلاق</button>`, { wide: true });
 
   $('#printStmt').onclick = () => printStatement(st);
+  if (att && $('#attRep')) $('#attRep').onclick = () => openAttendanceReport(id, att);
+  if (att && $('#waAbsence')) $('#waAbsence').onclick = () => sendAbsenceWhatsApp(s, att);
   $('#waStmt').onclick = () => {
     const phone = String(s.parent_phone || s.phone || '').replace(/\D/g, '');
     if (!phone) return toast('مفيش رقم لولي الأمر', 'bad');
@@ -338,5 +349,124 @@ function printStatement(st) {
   if (!w) return toast('المتصفح منع فتح نافذة الطباعة', 'bad');
   w.document.write(html);
   w.document.close();
+  setTimeout(() => { try { w.focus(); w.print(); } catch (e) {} }, 400);
+}
+
+/* ---------- رسالة الغياب + تقرير الحضور الشهري ---------- */
+function absenceText(att, extra) {
+  const s = att.student, g = att.group;
+  const tpl = (S.settings && S.settings.absence_message) || '';
+  const dates = (att.absent_dates || []).join(' · ');
+  const head = tpl
+    ? tpl.replace(/{student}/g, s.name).replace(/{group}/g, (g && g.name) || '—')
+         .replace(/{center}/g, (S.center && S.center.name) || '').replace(/{date}/g, dates || '')
+    : `غياب — ${(S.center && S.center.name) || ''}\nالطالب: ${s.name} (كود ${s.code})\nالمجموعة: ${(g && g.name) || '—'}`;
+  const lines = [head];
+  if (!tpl) lines.push(`غياب ${att.absent} مرة في ${monthLabel(att.month)}${dates ? ' — التواريخ: ' + dates : ''}`);
+  lines.push(`نسبة الحضور: ${att.pct}% (${att.attended} من ${att.sessions_expected} حصة)`);
+  if (extra) lines.push(extra);
+  return lines.join('\n');
+}
+
+function waLink(phone, text) {
+  const p = String(phone || '').replace(/\D/g, '');
+  if (!p) return null;
+  const intl = p.startsWith('0') ? '20' + p.slice(1) : p;
+  return 'https://wa.me/' + intl + '?text=' + encodeURIComponent(text);
+}
+
+function sendAbsenceWhatsApp(s, att) {
+  const link = waLink(s.parent_phone || s.phone, absenceText(att, `شكرًا — ${(S.center && S.center.name) || ''}`));
+  if (!link) return toast('مفيش رقم لولي الأمر', 'bad');
+  window.open(link, '_blank');
+}
+
+function openAttendanceReport(id, pre) {
+  const months = (S.settings.months && S.settings.months.length) ? S.settings.months.slice().reverse() : [monthKey()];
+  const cur = (pre && pre.month) || monthKey();
+  openModal('تقرير الحضور', `
+    <div class="row" style="gap:10px;align-items:flex-end;margin-bottom:12px">
+      <div class="field" style="flex:1;margin:0"><label>الشهر</label>
+        <select class="input" id="attMonth">${months.map(m => `<option value="${m}" ${m === cur ? 'selected' : ''}>${monthLabel(m)}</option>`).join('')}
+        ${months.includes(cur) ? '' : `<option value="${cur}" selected>${monthLabel(cur)}</option>`}</select></div>
+    </div>
+    <div id="attBody"><div class="empty">جارٍ التحميل…</div></div>
+  `, `<button class="btn" id="printAtt">طباعة / PDF</button>
+      <button class="btn gold" id="waAtt">إرسال واتساب</button>
+      <button class="btn ghost" data-act="close-modal">إغلاق</button>`, { wide: true });
+
+  let data = pre;
+  const draw = () => {
+    if (!data) return;
+    const map = { present: ['green', 'حاضر'], absent: ['red', 'غائب'], late: ['gold', 'متأخر'], excused: ['blue', 'بعذر'] };
+    const recs = (data.records || []).map(r => {
+      const mm = map[r.status] || ['', r.status];
+      return `<tr><td class="mono">${esc(r.date)}</td><td><span class="chip ${mm[0]}">${mm[1]}</span></td><td class="small muted">${esc(r.note || '')}</td><td class="small">${esc(r.recorded_by_name || '')}</td></tr>`;
+    }).join('');
+    $('#attBody').innerHTML = `
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <div><b style="font-size:16px">${esc(data.student.name)}</b>
+          <div class="small muted">كود ${esc(data.student.code)} · ${esc((data.group && data.group.name) || 'بدون مجموعة')}</div></div>
+        <span class="chip ${data.pct >= 75 ? 'green' : data.pct >= 50 ? 'gold' : 'red'}">${data.pct}%</span>
+      </div>
+      <div class="grid" style="grid-template-columns:repeat(4,1fr);gap:10px;margin:12px 0">
+        <div class="card pad" style="box-shadow:none"><div class="small muted">حصص متوقعة</div><b class="mono">${data.sessions_expected}</b></div>
+        <div class="card pad" style="box-shadow:none"><div class="small muted">حضر</div><b class="mono" style="color:var(--green)">${data.attended}</b></div>
+        <div class="card pad" style="box-shadow:none"><div class="small muted">غاب</div><b class="mono" style="color:var(--red)">${data.absent}</b></div>
+        <div class="card pad" style="box-shadow:none"><div class="small muted">بعذر</div><b class="mono">${data.excused}</b></div>
+      </div>
+      <div class="scroll-x" style="max-height:300px;overflow:auto"><table class="table">
+        <thead><tr><th>التاريخ</th><th>الحالة</th><th>ملاحظة</th><th>سجّلها</th></tr></thead>
+        <tbody>${recs || '<tr><td colspan="4" class="empty">مفيش تسجيلات الشهر ده</td></tr>'}</tbody></table></div>`;
+  };
+  draw();
+
+  $('#attMonth').onchange = async (e) => {
+    $('#attBody').innerHTML = '<div class="empty">جارٍ التحميل…</div>';
+    try { data = await callRpc('student_attendance_report', { p_student: id, p_month: e.target.value }); draw(); }
+    catch (err) { $('#attBody').innerHTML = `<div class="empty">${esc(err.message)}</div>`; }
+  };
+  $('#printAtt').onclick = () => printAttendanceReport(data);
+  $('#waAtt').onclick = () => {
+    const s = data.student;
+    const link = waLink(s.parent_phone || s.phone, absenceText(data, `تقرير حضور ${monthLabel(data.month)} — ${(S.center && S.center.name) || ''}`));
+    if (!link) return toast('مفيش رقم لولي الأمر', 'bad');
+    window.open(link, '_blank');
+  };
+}
+
+function printAttendanceReport(data) {
+  if (!data) return;
+  const map = { present: 'حاضر', absent: 'غائب', late: 'متأخر', excused: 'بعذر' };
+  const rows = (data.records || []).map(r => `<tr><td>${esc(r.date)}</td><td>${map[r.status] || r.status}</td><td>${esc(r.note || '')}</td><td>${esc(r.recorded_by_name || '')}</td></tr>`).join('');
+  const logo = (S.settings && S.settings.logo) ? `<img src="${esc(S.settings.logo)}" style="height:44px">` : '';
+  const pc = (S.settings && S.settings.primary_color) || '#0B1B33';
+  const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>حضور ${esc(data.student.name)}</title>
+  <style>
+    body{font-family:'Cairo',Arial,sans-serif;padding:26px;color:#0F1B2D}
+    .brand{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid ${pc};padding-bottom:10px;margin-bottom:14px}
+    .logo{font-weight:800;font-size:18px;color:${pc}}
+    .muted{color:#6B7A90;font-size:12px}
+    h1{font-size:20px;margin:6px 0 2px}
+    table{width:100%;border-collapse:collapse;margin-top:14px;font-size:13px}
+    th,td{border:1px solid #E4EAF3;padding:8px;text-align:right}
+    th{background:#F4F6FA}
+    .sum{margin-top:16px;display:flex;gap:14px;font-size:13px}
+    .sum div{background:#F4F6FA;border-radius:10px;padding:10px 14px}
+  </style></head><body>
+  <div class="brand"><div style="display:flex;align-items:center;gap:10px">${logo}<div class="logo">${esc((S.center && S.center.name) || '')}</div></div>
+    <div class="muted">تقرير حضور — ${monthLabel(data.month)}</div></div>
+  <h1>${esc(data.student.name)}</h1>
+  <div class="muted">كود ${esc(data.student.code)} · ${esc((data.group && data.group.name) || 'بدون مجموعة')} · ولي الأمر ${esc(data.student.parent_phone || '—')}</div>
+  <div class="sum"><div>حصص متوقعة: <b>${data.sessions_expected}</b></div>
+    <div>حضر: <b>${data.attended}</b></div><div>غاب: <b>${data.absent}</b></div>
+    <div>بعذر: <b>${data.excused}</b></div><div>النسبة: <b>${data.pct}%</b></div></div>
+  <table><thead><tr><th>التاريخ</th><th>الحالة</th><th>ملاحظة</th><th>سجّلها</th></tr></thead>
+  <tbody>${rows || '<tr><td colspan="4">مفيش تسجيلات</td></tr>'}</tbody></table>
+  <p class="muted" style="margin-top:18px">${esc((S.center && S.center.phone) || '')}</p>
+  </body></html>`;
+  const w = window.open('', '_blank');
+  if (!w) return toast('المتصفح منع نافذة الطباعة', 'bad');
+  w.document.write(html); w.document.close();
   setTimeout(() => { try { w.focus(); w.print(); } catch (e) {} }, 400);
 }
