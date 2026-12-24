@@ -14,6 +14,7 @@ const S = {
   groups: [],
   subjects: [],
   teachers: [],
+  branches: [],
   alerts: 0,
   view: 'home',
   params: {},
@@ -132,6 +133,7 @@ async function loadMe() {
   const w = await callRpc('whoami');
   if (!w || !w.profile || !w.profile.active) throw new Error('no profile');
   S.me = w.profile; S.center = w.center; S.teacher = w.teacher; S.settings = w.settings || {};
+  S.branches = w.branches || [];
   await loadRefs();
 }
 async function loadRefs() {
@@ -154,7 +156,7 @@ async function refreshAlerts() {
 
 async function logout() {
   await sb.auth.signOut();
-  S.me = null; S.center = null; S.settings = null; S.groups = []; S.subjects = []; S.teachers = [];
+  S.me = null; S.center = null; S.settings = null; S.groups = []; S.subjects = []; S.teachers = []; S.branches = [];
   showLogin();
 }
 
@@ -167,6 +169,8 @@ const ICONS = {
   money: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2.5" y="6" width="19" height="12" rx="3"/><circle cx="12" cy="12" r="2.6"/><path d="M6 10v4M18 10v4"/></svg>',
   cash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 8h18v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M3 8V6a2 2 0 0 1 2-2h11l4 4"/><path d="M9 13h6"/></svg>',
   settings: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2 2 2 0 1 1-4 0 1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15a2 2 0 1 1 0-4 1.7 1.7 0 0 0 1.5-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 4.6a2 2 0 1 1 4 0 1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 21 11a2 2 0 1 1 0 4z"/></svg>',
+  cards: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><circle cx="8" cy="11" r="2"/><path d="M4.5 16c.5-1.6 1.9-2.4 3.5-2.4s3 .8 3.5 2.4"/><path d="M15 9.5h4M15 13h4"/></svg>',
+  mywork: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16v13H4z"/><path d="M9 7V4h6v3"/><path d="M4 12h16"/></svg>',
   scan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 8V5a1 1 0 0 1 1-1h3M20 8V5a1 1 0 0 0-1-1h-3M4 16v3a1 1 0 0 0 1 1h3M20 16v3a1 1 0 0 1-1 1h-3"/><path d="M7 12h10"/></svg>',
   report: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
   log: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 4h13l3 3v13H4z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>'
@@ -179,6 +183,8 @@ function navItems() {
   items.push({ id: 'scan', label: 'المسح', icon: 'scan' });
   items.push({ id: 'students', label: 'الطلاب', icon: 'students' });
   items.push({ id: 'groups', label: 'المجموعات', icon: 'groups' });
+  if (r === 'owner' || r === 'secretary') items.push({ id: 'cards', label: 'الكروت', icon: 'cards' });
+  if (r === 'teacher') items.push({ id: 'mywork', label: 'شغلي', icon: 'mywork' });
   if (r === 'owner' || r === 'secretary') {
     items.push({ id: 'money', label: 'التحصيل', icon: 'money' });
     items.push({ id: 'cash', label: 'الخزنة', icon: 'cash' });
