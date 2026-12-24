@@ -33,6 +33,17 @@ function code128Bits(text) {
 
 /* بيرسم الباركود على canvas */
 function barcodeCanvas(text, opts = {}) {
+  // JsBarcode هي المكتبة المعتمدة (بتطلع Code128 قياسي مقروء بكل الماسحات)
+  if (window.JsBarcode) {
+    try {
+      const cv = document.createElement('canvas');
+      window.JsBarcode(cv, String(text), {
+        format: 'CODE128', displayValue: false, margin: 6,
+        width: 2, height: (opts.height || 90)
+      });
+      return cv;
+    } catch (e) { /* fallback */ }
+  }
   const bits = code128Bits(text);
   const h = opts.height || 90;
   const quiet = 10;
@@ -277,7 +288,7 @@ async function printCards(students, opts = {}) {
     .tcard{width:85.6mm;height:54mm;border:0.5mm solid ${t.primary};border-radius:2.5mm;background:#fff;
       display:flex;flex-direction:column;overflow:hidden;color:#0F1B2D}
     .tcard-top{height:9mm;background:${t.primary};color:#fff;display:flex;align-items:center;gap:2mm;padding:0 3mm;flex:0 0 auto}
-    .tcard-top img{height:6.5mm;max-width:18mm;object-fit:contain;filter:brightness(0) invert(1)}
+    .tcard-top img{height:7mm;max-width:18mm;object-fit:contain;background:#fff;border-radius:1.5mm;padding:.6mm}
     .tcard-cname{font-size:3.6mm;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .tcard-mid{flex:1 1 auto;display:flex;align-items:center;gap:2mm;padding:1.6mm 3mm 0}
     .tcard-who{flex:1 1 auto;min-width:0}
