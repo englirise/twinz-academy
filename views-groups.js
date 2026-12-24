@@ -59,8 +59,12 @@ function openGroupForm(group) {
     <div class="row" style="gap:12px">
       <div class="field" style="flex:1"><label>المادة</label><select class="input" id="g_subject"><option value="">بدون مادة</option>
         ${S.subjects.map(s => `<option value="${s.id}" ${g && g.subject_id === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></div>
-      <div class="field" style="flex:1"><label>المدرس</label><select class="input" id="g_teacher"><option value="">بدون مدرس</option>
-        ${S.teachers.map(t => `<option value="${t.id}" ${g && g.teacher_id === t.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></div>
+      <div class="field" style="flex:1"><label>المدرس (اختياري)</label>
+        <input class="input" id="g_teacher" list="teachersList" autocomplete="off" placeholder="اكتب اسم المدرس أو اختار من القايمة"
+          value="${esc(g && g.teacher_id ? ((S.teachers.find(t => t.id === g.teacher_id) || {}).name || '') : '')}">
+        <datalist id="teachersList">${S.teachers.map(t => `<option value="${esc(t.name)}"></option>`).join('')}</datalist>
+        <div class="small muted" style="margin-top:4px">لو الاسم مش موجود، هيتعمل مدرس جديد بنفس الاسم. سيبها فاضية لو مفيش مدرس لسه.</div>
+      </div>
     </div>
     <div class="field"><label>أيام الحصة</label>
       <div class="row tight" id="g_days">${DAYS.map(([k, v]) => `<button type="button" class="chip ${days.has(k) ? 'gold' : ''}" data-day="${k}" style="cursor:pointer;padding:7px 12px">${v}</button>`).join('')}</div>
@@ -87,11 +91,26 @@ function openGroupForm(group) {
   };
 
   $('#saveGroup').onclick = async () => {
+    // المدرس: اسم موجود أو اسم جديد يتعمل على طول
+    let teacherId = null;
+    const tname = $('#g_teacher').value.trim();
+    if (tname) {
+      const found = S.teachers.find(t => t.name.trim() === tname) || S.teachers.find(t => t.id === tname);
+      if (found) teacherId = found.id;
+      else {
+        const ins = await sb.from('teachers').insert({ center_id: S.me.center_id, name: tname });
+        if (ins.error) return toast('تعذر إضافة المدرس: ' + ins.error.message, 'bad');
+        await loadRefs();
+        const made = S.teachers.find(t => t.name.trim() === tname);
+        teacherId = made ? made.id : null;
+        if (made) toast('اتضاف مدرس جديد: ' + made.name, 'ok');
+      }
+    }
     const payload = {
       center_id: S.me.center_id,
       name: $('#g_name').value.trim(),
       subject_id: $('#g_subject').value || null,
-      teacher_id: $('#g_teacher').value || null,
+      teacher_id: teacherId,
       days: Array.from(days),
       time: $('#g_time').value.trim() || null,
       monthly_fee: Number($('#g_fee').value || 0),
