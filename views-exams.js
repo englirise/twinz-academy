@@ -147,7 +147,7 @@ function printGroupGrades(ex, studs, map) {
   .logo{font-weight:800;font-size:18px;color:${pc}} .muted{color:#6B7A90;font-size:12px}
   table{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}
   th,td{border:1px solid #E4EAF3;padding:8px;text-align:right} th{background:#F4F6FA}</style></head><body>
-  <div class="brand"><div class="logo">${esc(S.center.name)}</div><div class="muted">كشف درجات — ${esc(ex.name)} · ${esc(ex.exam_date)}</div></div>
+  <div class="brand"><div style="display:flex;align-items:center;gap:10px"><img src="${esc(logoURL())}" style="height:40px"><div class="logo">${esc(S.center.name)}</div></div><div class="muted">كشف درجات — ${esc(ex.name)} · ${esc(ex.exam_date)}</div></div>
   <div class="muted">${esc((ex.groups && ex.groups.name) || '')} · الدرجة من ${money(ex.max_score)}</div>
   <table><thead><tr><th>الطالب</th><th>الكود</th><th>الدرجة</th><th>النسبة</th></tr></thead><tbody>${rows}</tbody></table>
   </body></html>`;
@@ -207,7 +207,7 @@ function gradesText(g) {
 function printStudentGrades(g) {
   const s = g.student;
   const pc = (S.settings && S.settings.primary_color) || '#0B1B33';
-  const logo = (S.settings && S.settings.logo) ? `<img src="${esc(S.settings.logo)}" style="height:40px">` : '';
+  const logo = `<img src="${esc(logoURL())}" style="height:40px">`;
   const rows = (g.exams || []).map(x => `<tr><td>${esc(x.name)}</td><td>${esc(x.date)}</td>
     <td>${x.score == null ? '—' : money(x.score)}</td><td>${money(x.max_score)}</td><td>${x.pct == null ? '—' : x.pct + '%'}</td></tr>`).join('');
   const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>درجات ${esc(s.name)}</title>
@@ -283,7 +283,7 @@ function levelText(d) {
 function printStudentLevel(d) {
   const s = d.student;
   const pc = (S.settings && S.settings.primary_color) || '#0B1B33';
-  const logo = (S.settings && S.settings.logo) ? `<img src="${esc(S.settings.logo)}" style="height:40px">` : '';
+  const logo = `<img src="${esc(logoURL())}" style="height:40px">`;
   const rows = (d.exams || []).filter(x => x.score != null).map(x =>
     `<tr><td>${esc(x.name)}</td><td>${esc(x.date)}</td><td>${money(x.score)}/${money(x.max_score)}</td><td>${x.pct == null ? '—' : x.pct + '%'}</td></tr>`).join('');
   const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>مستوى ${esc(s.name)}</title>

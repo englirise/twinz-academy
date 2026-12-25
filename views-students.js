@@ -352,7 +352,7 @@ function printStatement(st) {
     .brand{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #0B1B33;padding-bottom:10px;margin-bottom:14px}
     .logo{font-weight:800;font-size:18px}
   </style></head><body>
-  <div class="brand"><div class="logo">${esc(S.center.name)}</div><div class="muted">كشف حساب طالب — ${new Date().toLocaleDateString('ar-EG')}</div></div>
+  <div class="brand"><div style="display:flex;align-items:center;gap:10px"><img src="${esc(logoURL())}" style="height:40px"><div class="logo">${esc(S.center.name)}</div></div><div class="muted">كشف حساب طالب — ${new Date().toLocaleDateString('ar-EG')}</div></div>
   <h1>${esc(s.name)}</h1>
   <div class="muted">كود ${esc(s.code)} · ${esc(g ? g.name : 'بدون مجموعة')} · ولي الأمر ${esc(s.parent_phone || '—')}</div>
   <table><thead><tr><th>إيصال</th><th>الشهر</th><th>ساري لحد</th><th>المبلغ</th><th>خصم</th><th>المدفوع</th><th>استلمها</th><th>التاريخ</th></tr></thead>
@@ -456,7 +456,7 @@ function printAttendanceReport(data) {
   if (!data) return;
   const map = { present: 'حاضر', absent: 'غائب', late: 'متأخر', excused: 'بعذر' };
   const rows = (data.records || []).map(r => `<tr><td>${esc(r.date)}</td><td>${map[r.status] || r.status}</td><td>${esc(r.note || '')}</td><td>${esc(r.recorded_by_name || '')}</td></tr>`).join('');
-  const logo = (S.settings && S.settings.logo) ? `<img src="${esc(S.settings.logo)}" style="height:44px">` : '';
+  const logo = `<img src="${esc(logoURL())}" style="height:44px">`;
   const pc = (S.settings && S.settings.primary_color) || '#0B1B33';
   const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>حضور ${esc(data.student.name)}</title>
   <style>

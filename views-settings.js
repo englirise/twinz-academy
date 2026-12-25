@@ -363,11 +363,11 @@ window.VIEWS.settings = async function (main) {
     const logo = currentLogo();
     box.innerHTML = `<div class="row" style="gap:12px;align-items:center">
       <div style="width:74px;height:74px;border:1px dashed var(--line);border-radius:12px;display:grid;place-items:center;overflow:hidden;background:#fff">
-        ${logo ? `<img src="${esc(logo)}" style="max-width:100%;max-height:100%">` : '<span class="small muted">بدون</span>'}
+        <img src="${esc(logo || 'logo.png')}" style="max-width:100%;max-height:100%">
       </div>
       <div class="row" style="gap:8px">
         <button class="btn sm" id="logoPick">اختيار صورة</button>
-        ${logo ? `<button class="btn ghost sm" id="logoClear">شيل الشعار</button>` : ''}
+        ${logo ? `<button class="btn ghost sm" id="logoClear">شيل الشعار</button>` : '<span class="small muted">الشعار الافتراضي</span>'}
       </div>
     </div>`;
   }
@@ -558,6 +558,7 @@ window.VIEWS.settings = async function (main) {
     S.settings = { ...S.settings, ...sp };
     document.documentElement.style.setProperty('--navy', sp.primary_color);
     document.documentElement.style.setProperty('--gold', sp.accent_color);
+    if (window.applyBrandLogo) applyBrandLogo();
     toast('تم الحفظ', 'ok'); renderShell();
   }
 
