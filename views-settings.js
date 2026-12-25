@@ -3,7 +3,7 @@
 window.VIEWS.settings = async function (main) {
   const tab = S.cache.setTab || 'center';
   S.cache.setTab = tab;
-  const tabs = [['center', 'السنتر'], ['subjects', 'المواد'], ['teachers', 'المدرسين'], ['staff', 'الحسابات'], ['months', 'الأشهر والأسعار'], ['ops', 'المصروفات والغياب'], ['branches', 'الفروع']];
+  const tabs = [['center', 'السنتر'], ['subjects', 'المواد'], ['teachers', 'المدرسين'], ['staff', 'الإداريون'], ['months', 'الأشهر والأسعار'], ['ops', 'المصروفات والغياب'], ['branches', 'الفروع']];
 
   main.innerHTML = `
     <div class="page-head"><div class="grow"><h1>الإعدادات</h1><p>كل حاجة تتظبط من هنا — مدرسين، مواد، أسعار، حسابات</p></div></div>
@@ -39,6 +39,8 @@ window.VIEWS.settings = async function (main) {
     if (dl) { deleteStaff(dl.dataset.delStaff, dl.dataset.name); return; }
     const ag = e.target.closest('[data-groups]');
     if (ag) { const p = (await q(sb.from('profiles').select('*').eq('id', ag.dataset.groups)))[0]; if (p) assignGroups(p); return; }
+    const lg = e.target.closest('[data-log]');
+    if (lg) { staffLog(lg.dataset.log, lg.dataset.name); return; }
     const st = e.target.closest('[data-toggle-staff]');
     if (st) { await toggleStaff(st.dataset.toggleStaff, st.dataset.active === '1'); return; }
     const dm = e.target.closest('[data-delmonth]');
@@ -180,13 +182,26 @@ window.VIEWS.settings = async function (main) {
   }
 
   if (tab === 'staff') {
-    body.innerHTML = `<div class="card"><div class="card-head"><h2>حسابات الموظفين</h2><div class="grow"></div><button class="btn sm" id="addStaff">+ حساب</button></div>
+    body.innerHTML = `<div class="card"><div class="card-head"><h2>الإداريون</h2><div class="grow"></div><button class="btn sm" id="addStaff">+ إداري</button></div>
+      <div class="card pad" style="margin:0 16px 12px;background:#F6F8FC">
+        <div class="small" style="line-height:1.9">
+          <b>مدير</b> — كل حاجة: الطلاب، المجموعات، الأسعار، المصروفات، الإداريين، السجل.<br>
+          <b>استقبال</b> — الطلاب والحضور والتحصيل بس. ممنوع عليه المجموعات والمصروفات والإعدادات وتغيير الإداريين.<br>
+          <b>مدرس</b> — مجموعاته وطلابه وحضورهم ودرجاتهم بس، ومايشوفش بيانات مدرس تاني.
+        </div>
+        <div class="small muted" style="margin-top:8px">كل القيود دي متحققة في قاعدة البيانات (RLS) مش في الواجهة، وكل عملية بتتسجل باسم اللي عملها في السجل.</div>
+      </div>
       <div id="staffList"><div class="empty">جارٍ التحميل…</div></div>
       <div class="small muted" style="padding:12px 16px;border-top:1px solid var(--line)">المالك بس هو اللي يغيّر باسورد أي حساب (يكتبه بنفسه أو يولّده)، والباسورد بيظهر له <b>مرة واحدة بس</b> بعد الحفظ — والتغيير متحقق في قاعدة البيانات، مش في الواجهة. السكرتير مايقدرش يحذف ولا يغيّر أسعار ولا يلغي دفعات، والمدرس بيشوف مجموعاته بس — كله متحقق في قاعدة البيانات.</div></div>`;
-    const staff = await q(sb.from('profiles').select('*').order('created_at'));
+    const STAFF_ROLE = { owner: 'مدير', secretary: 'استقبال', teacher: 'مدرس', pending: 'بانتظار' };
+    let staff = [];
+    try { staff = await callRpc('staff_directory', {}); }
+    catch (err) { staff = await q(sb.from('profiles').select('*').order('created_at')); }
     const myGroups = (p) => S.groups.filter(g => g.teacher_id && g.teacher_id === p.teacher_id);
-    const roleChip = (p) => `<span class="chip ${p.role === 'owner' ? 'gold' : p.role === 'teacher' ? 'blue' : ''}">${ROLE_LABEL[p.role] || p.role}</span>`;
-    const actBtns = (p) => `<button class="btn ghost sm" data-resetpw="${p.id}" data-name="${esc(p.full_name)}">تغيير الباسورد</button>
+    const roleChip = (p) => `<span class="chip ${p.role === 'owner' ? 'gold' : p.role === 'teacher' ? 'blue' : ''}">${STAFF_ROLE[p.role] || ROLE_LABEL[p.role] || p.role}</span>`;
+    const lastSeen = (p) => p.last_action ? timeLabel(p.last_action) + ' · ' + (p.actions_30d || 0) + ' عملية' : '<span class="muted">مفيش نشاط</span>';
+    const actBtns = (p) => `<button class="btn ghost sm" data-log="${p.id}" data-name="${esc(p.full_name)}">السجل</button>
+          <button class="btn ghost sm" data-resetpw="${p.id}" data-name="${esc(p.full_name)}">تغيير الباسورد</button>
           ${p.role === 'teacher' ? `<button class="btn ghost sm" data-groups="${p.id}">المجموعات</button>` : ''}
           ${p.id === S.me.id ? '' : `<button class="btn ${p.active ? 'danger' : 'ghost'} sm" data-toggle-staff="${p.id}" data-active="${p.active ? 1 : 0}">${p.active ? 'إيقاف' : 'تفعيل'}</button>
           <button class="btn danger sm" data-del-staff="${p.id}" data-name="${esc(p.full_name)}">حذف</button>`}`;
@@ -194,7 +209,7 @@ window.VIEWS.settings = async function (main) {
       $('#staffList').innerHTML = `<div class="list" style="padding:8px 0">${staff.map(p => `
         <div class="card pad" style="margin:10px 12px">
           <div class="row" style="justify-content:space-between;align-items:flex-start">
-            <div><b>${esc(p.full_name)}</b><div class="small muted mono">${esc(p.phone || '')}</div></div>
+            <div><b>${esc(p.full_name)}</b><div class="small muted mono">${esc(p.phone || '')}</div><div class="small muted">${lastSeen(p)}</div></div>
             <div style="text-align:left">${roleChip(p)}<div style="margin-top:6px">${p.active ? '<span class="chip green">نشط</span>' : '<span class="chip red">موقوف</span>'}</div></div>
           </div>
           ${p.role === 'teacher' ? `<div class="small muted" style="margin-top:8px">المجموعات: ${myGroups(p).length ? myGroups(p).map(g => esc(g.name)).join('، ') : 'مفيش'}</div>` : ''}
@@ -203,7 +218,7 @@ window.VIEWS.settings = async function (main) {
     } else {
       $('#staffList').innerHTML = `<div class="scroll-x"><table class="table">
       <thead><tr><th>الاسم</th><th>الموبايل</th><th>الدور</th><th>المجموعات</th><th>الحالة</th><th></th></tr></thead>
-      <tbody>${staff.map(p => `<tr><td><b>${esc(p.full_name)}</b></td><td class="mono">${esc(p.phone || '')}</td>
+      <tbody>${staff.map(p => `<tr><td><b>${esc(p.full_name)}</b></td><td class="mono">${esc(p.phone || '')}<div class="small muted">${lastSeen(p)}</div></td>
         <td>${roleChip(p)}</td>
         <td class="small">${p.role === 'teacher' ? (myGroups(p).length ? myGroups(p).map(g => esc(g.name)).join('، ') : '<span class="muted">مفيش</span>') : '—'}</td>
         <td>${p.active ? '<span class="chip green">نشط</span>' : '<span class="chip red">موقوف</span>'}</td>
@@ -349,13 +364,30 @@ window.VIEWS.settings = async function (main) {
       closeModal(); await loadRefs(); route();
     };
   }
+  async function staffLog(userId, name) {
+    openModal('سجل ' + (name || 'الإداري'), '<div id="logBox"><div class="empty">جارٍ التحميل…</div></div>',
+      '<button class="btn ghost" data-act="close-modal">إغلاق</button>');
+    let rows = [];
+    try { rows = await callRpc('staff_activity', { p_user: userId, p_limit: 60 }); }
+    catch (e) { $('#logBox').innerHTML = `<div class="warn">${esc(e.message)}</div>`; return; }
+    if (!rows.length) { $('#logBox').innerHTML = '<div class="empty">مفيش عمليات مسجّلة للحساب ده</div>'; return; }
+    $('#logBox').innerHTML = `<div class="list">${rows.map(r => `
+      <div class="li" style="align-items:flex-start">
+        <div style="flex:1;min-width:0">
+          <div style="font-weight:600">${esc(r.summary || r.action || '')}</div>
+          <div class="small muted">${esc(r.action || '')}${r.table_name ? ' · ' + esc(r.table_name) : ''}</div>
+        </div>
+        <div class="small muted nowrap">${timeLabel(r.created_at)}<br>${dateLabel(String(r.created_at).slice(0,10))}</div>
+      </div>`).join('')}</div>`;
+  }
+
   function staffForm() {
     openModal('إضافة حساب موظف', `
       <div class="field"><label>الاسم *</label><input class="input" id="st_name"></div>
       <div class="row" style="gap:12px">
         <div class="field" style="flex:1"><label>الموبايل (للدخول) *</label><input class="input mono" id="st_phone" inputmode="numeric" placeholder="01xxxxxxxxx"></div>
         <div class="field" style="flex:1"><label>الدور</label><select class="input" id="st_role">
-          <option value="secretary">سكرتير</option><option value="teacher">مدرس</option><option value="owner">مالك</option></select></div>
+          <option value="secretary">استقبال</option><option value="teacher">مدرس</option><option value="owner">مدير</option></select></div>
       </div>
       ${(S.branches || []).length ? `<div class="field"><label>الفرع</label><select class="input" id="st_branch"><option value="">بدون فرع</option>
         ${S.branches.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join('')}</select></div>` : ''}
