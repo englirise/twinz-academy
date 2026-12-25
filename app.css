@@ -242,6 +242,11 @@ select.input{background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://ww
 
 /* misc */
 .tabs{display:flex; gap:6px; background:#EDF1F7; padding:4px; border-radius:14px; overflow:auto}
+@media(max-width:959px){
+  .tabs{flex-wrap:wrap; overflow:visible; background:transparent; padding:0; gap:8px; border-radius:0}
+  .tabs button{background:#EDF1F7; border-radius:12px; padding:9px 13px}
+  .tabs button.on{background:var(--navy); color:#fff; box-shadow:none}
+}
 .tabs button{border:none; background:transparent; padding:8px 14px; border-radius:11px; font-weight:700; font-size:13.5px; color:#5A6A82; cursor:pointer; white-space:nowrap}
 .tabs button.on{background:#fff; color:var(--text); box-shadow:0 1px 3px rgba(11,27,51,.1)}
 .toolbar{display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px}
