@@ -340,3 +340,7 @@ body.offline .bottomnav { opacity: .96; }
 @media (max-width: 760px) {
   .install-btn { bottom: calc(74px + env(safe-area-inset-bottom)) !important; }
 }
+
+/* v25: لما زرار التثبيت ظاهر، نسيب مساحة تحته عشان ما يغطّيش المحتوى */
+body:has(#installBtn:not(.hidden)) .main { padding-bottom: 108px; }
+body:has(#installBtn:not(.hidden)) .install-btn { max-width: 320px; left: 50%; transform: translateX(-50%); }
