@@ -201,6 +201,32 @@ function navItems() {
   return items;
 }
 
+function skeleton() {
+  const bar = (w) => `<div class="sk" style="width:${w}"></div>`;
+  return `<div class="card pad sk-card">
+    ${bar('38%')}<div class="sk sk-lg"></div>
+    <div class="sk-grid"><div class="sk sk-box"></div><div class="sk sk-box"></div></div>
+    ${bar('62%')}<div class="sk"></div><div class="sk" style="width:80%"></div>
+  </div>
+  <div class="card pad sk-card">${bar('30%')}<div class="sk"></div><div class="sk" style="width:70%"></div></div>`;
+}
+
+function initNetBar() {
+  if (document.getElementById('netbar')) return;
+  const b = document.createElement('div');
+  b.id = 'netbar';
+  b.className = 'netbar hidden';
+  b.textContent = 'مفيش إنترنت — البيانات هتحدّث لما الاتصال يرجع';
+  document.body.appendChild(b);
+  const upd = () => {
+    b.classList.toggle('hidden', navigator.onLine);
+    document.body.classList.toggle('offline', !navigator.onLine);
+  };
+  window.addEventListener('online', upd);
+  window.addEventListener('offline', upd);
+  upd();
+}
+
 function renderShell() {
   const items = navItems();
   $('#sideNav').innerHTML = items.map(i =>
@@ -228,10 +254,14 @@ function route() {
   renderShell();
   const fn = (window.VIEWS || {})[S.view] || window.VIEWS.home;
   const main = $('#main');
-  main.innerHTML = '<div class="empty">جارٍ التحميل…</div>';
-  Promise.resolve(fn(main, S.params)).catch(err => {
+  main.classList.remove('view-in');
+  main.innerHTML = skeleton();
+  Promise.resolve(fn(main, S.params)).then(() => {
+    main.classList.add('view-in');
+  }).catch(err => {
     console.error(err);
     main.innerHTML = `<div class="card pad"><div class="warn">حصل خطأ في تحميل الشاشة: ${esc(err.message || err)}</div></div>`;
+    main.classList.add('view-in');
   });
   window.scrollTo({ top: 0 });
 }
@@ -260,6 +290,7 @@ function openMoreSheet() {
 }
 
 window.VIEWS = window.VIEWS || {};
+initNetBar();
 boot();
 
 /* ---------------- PWA: تسجيل السيرفس ووركر + تثبيت التطبيق ---------------- */
