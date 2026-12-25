@@ -26,7 +26,7 @@
   }
 
   function monthExams(gr, month) {
-    const rows = (gr && gr.scores) || [];
+    const rows = (gr && (gr.exams || gr.scores)) || [];
     const inMonth = rows.filter(r => String(r.date || '').slice(0, 7) === month);
     return { list: inMonth, fallback: inMonth.length === 0, rows: inMonth.length ? inMonth : rows.slice(0, 3) };
   }
