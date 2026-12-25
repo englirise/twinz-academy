@@ -30,17 +30,23 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Android SDK setup
+      - name: Android SDK check
         run: |
-          SDK=/usr/local/lib/android/sdk
-          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "SDK=$SDK"
+          ls "$SDK" || true
+          echo "--- build-tools ---"; ls "$SDK/build-tools" 2>/dev/null || echo none
+          echo "--- platforms ---"; ls "$SDK/platforms" 2>/dev/null || echo none
+          echo "--- platform-tools ---"; ls "$SDK/platform-tools" 2>/dev/null | head -3 || echo none
           SDKM=$(ls "$SDK"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)
-          echo "sdkmanager: $SDKM"
-          yes | "$SDKM" --licenses > /dev/null 2>&1 || true
-          "$SDKM" "platform-tools" "platforms;android-34" "build-tools;34.0.0" > /dev/null 2>&1 || true
-          ls "$SDK"
-          java -version
+          echo "SDKM=$SDKM"
+          if [ -n "$SDKM" ]; then
+            yes | "$SDKM" --sdk_root="$SDK" --licenses > /dev/null 2>&1 || true
+            "$SDKM" --sdk_root="$SDK" "platform-tools" "platforms;android-34" "build-tools;34.0.0" 2>&1 | tail -5 || true
+          fi
+          echo "--- after ---"; ls "$SDK"; ls "$SDK/build-tools" 2>/dev/null || echo none
 
       - name: Install Bubblewrap
         run: npm install -g @bubblewrap/cli
@@ -48,7 +54,7 @@ jobs:
       - name: Point Bubblewrap at JDK and Android SDK
         run: |
           mkdir -p ~/.bubblewrap
-          node -e "require('fs').writeFileSync(process.env.HOME + '/.bubblewrap/config.json', JSON.stringify({jdkPath: process.env.JAVA_HOME, androidSdkPath: process.env.ANDROID_HOME}, null, 2))"
+          node -e "const s=process.env.ANDROID_HOME||'/usr/local/lib/android/sdk';require('fs').writeFileSync(process.env.HOME + '/.bubblewrap/config.json', JSON.stringify({jdkPath: process.env.JAVA_HOME, androidSdkPath: s}, null, 2))"
           cat ~/.bubblewrap/config.json
 
       - name: Restore signing keystore
