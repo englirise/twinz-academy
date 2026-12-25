@@ -299,6 +299,15 @@ function labelTables(root) {
 }
 window.labelTables = labelTables;
 
+/* لو شاشة اتغيرت وطلب قديم لسه بيرجع، منكتبش في عنصر مش موجود */
+window.addEventListener('unhandledrejection', (e) => {
+  const msg = String((e.reason && e.reason.message) || e.reason || '');
+  if (/Cannot (set|read) properties of null/.test(msg)) {
+    console.warn('stale render skipped:', msg);
+    if (e.preventDefault) e.preventDefault();
+  }
+});
+
 function watchTables() {
   const main = document.getElementById('main');
   if (!main || main.dataset.lw) return;
