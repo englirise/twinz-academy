@@ -295,3 +295,8 @@ select.input{background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://ww
   .tcard{width:100%;height:auto;min-height:54mm}
   .tcard-qr img{width:24mm;height:24mm}
 }
+
+/* تثبيت التطبيق */
+.install-btn{position:fixed;inset-inline-start:14px;bottom:84px;z-index:60;background:var(--gold,#D9A521);color:#0B1B33;border:0;border-radius:999px;padding:11px 18px;font-family:inherit;font-weight:800;font-size:13px;box-shadow:0 8px 22px rgba(11,27,51,.28);cursor:pointer}
+.install-btn:active{transform:scale(.97)}
+@media(min-width:900px){.install-btn{bottom:18px}}

@@ -260,3 +260,33 @@ function openMoreSheet() {
 
 window.VIEWS = window.VIEWS || {};
 boot();
+
+/* ---------------- PWA: تسجيل السيرفس ووركر + تثبيت التطبيق ---------------- */
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch((e) => console.warn('SW', e));
+  });
+}
+let __installPrompt = null;
+const __installBtn = () => document.getElementById('installBtn');
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  __installPrompt = e;
+  const b = __installBtn();
+  if (b) b.classList.remove('hidden');
+});
+window.addEventListener('appinstalled', () => {
+  __installPrompt = null;
+  const b = __installBtn();
+  if (b) b.classList.add('hidden');
+  toast('اتثبت على الشاشة', 'ok');
+});
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest && e.target.closest('#installBtn');
+  if (!b) return;
+  if (!__installPrompt) { b.classList.add('hidden'); return; }
+  __installPrompt.prompt();
+  try { await __installPrompt.userChoice; } catch (err) {}
+  __installPrompt = null;
+  b.classList.add('hidden');
+});
