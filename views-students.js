@@ -281,7 +281,7 @@ async function openStatement(id) {
           <div class="small muted">ولي الأمر: <span class="mono">${esc(s.parent_phone || '—')}</span></div>
         </div>
         <div class="right">
-          <div class="chip ${status === 'ساري' ? 'green' : 'red'}">${status}${st.coverage_until ? ' لحد ' + esc(st.coverage_until) : ''}</div>
+          <div class="chip ${status === 'ساري' ? 'green' : 'warn'}">${status}${st.coverage_until ? ' لحد ' + esc(st.coverage_until) : ''}</div>
         </div>
       </div>
       <div class="divider"></div>

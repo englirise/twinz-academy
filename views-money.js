@@ -75,7 +75,7 @@ window.VIEWS.money = async function (main) {
     const gsum = Object.values(byGroup);
     const gEl = $('#groupOverdue');
     if (gEl) gEl.innerHTML = gsum.length
-      ? gsum.map(g => `<span class="chip red" style="padding:6px 10px">${esc(g.name)}: ${g.n} طالب · ${money(g.amount)} ج.م</span>`).join('')
+      ? gsum.map(g => `<span class="chip warn" style="padding:6px 10px">${esc(g.name)}: ${g.n} طالب · ${money(g.amount)} ج.م</span>`).join('')
       : '<span class="chip green">كل الاشتراكات سارية</span>';
     if (!list.length) { $('#payList').innerHTML = '<div class="empty">مفيش طلاب</div>'; return; }
     $('#payList').innerHTML = `<div class="scroll-x"><table class="table">
@@ -85,9 +85,9 @@ window.VIEWS.money = async function (main) {
         const cov = coverage[s.id];
         const today = todayISO();
         const warnDate = new Date(Date.now() + (Number(S.settings.expiry_warning_days || 7)) * 864e5).toISOString().slice(0, 10);
-        const covChip = !cov ? '<span class="chip red">منتهي</span>'
-          : cov < today ? `<span class="chip red">منتهي ${esc(cov)}</span>`
-          : cov <= warnDate ? `<span class="chip gold">هينتهي ${esc(cov)}</span>`
+        const covChip = !cov ? '<span class="chip warn">منتهي</span>'
+          : cov < today ? `<span class="chip warn">منتهي ${esc(cov)}</span>`
+          : cov <= warnDate ? `<span class="chip warn">هينتهي ${esc(cov)}</span>`
           : `<span class="chip green">ساري لحد ${esc(cov)}</span>`;
         return `<tr><td><b>${esc(s.name)}</b> <span class="code">${esc(s.code)}</span></td>
           <td>${esc(gname(s.group_id))}</td><td class="mono">${money(feeOf(s))}</td>

@@ -52,8 +52,8 @@ window.VIEWS.settle = async function (main) {
       const pctTxt = t.pct_set ? `${money2(t.pct)}%` : 'النسبة لسه متحددتش';
       const rem = t.remaining;
       const remChip = rem == null
-        ? '<span class="chip gold">محتاج نسبة</span>'
-        : rem > 0 ? `<span class="chip red">باقي ${money(rem)} ج.م</span>`
+        ? '<span class="chip warn">محتاج نسبة</span>'
+        : rem > 0 ? `<span class="chip warn">باقي ${money(rem)} ج.م</span>`
         : `<span class="chip green">${rem < 0 ? 'زيادة ' + money(Math.abs(rem)) + ' ج.م' : 'خلص'}</span>`;
       const canPay = t.pct_set && rem != null && rem > 0;
       return `<div class="card pad">

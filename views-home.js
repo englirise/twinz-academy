@@ -28,9 +28,9 @@ window.VIEWS.home = async function (main) {
     if (isOwner) stats.push(statCard('cash', 'i-red', 'مصروف النهاردة', money(d.expenses_today) + ' <span class="small muted">ج.م</span>', ''));
     stats.push(statCard('attendance', 'i-blue', 'حضور النهاردة', `${d.present_today || 0} <span class="small muted">من ${d.marked_today || 0}</span>`, `غياب ${d.absent_today || 0}`));
     stats.push(statCard('students', 'i-navy', 'إجمالي الطلاب', money(d.students), `${d.groups || 0} مجموعة`));
-    stats.push(statCard('money', 'i-gold', 'متأخرات الشهر', money(d.overdue_amount) + ' <span class="small muted">ج.م</span>', `${d.overdue_count || 0} طالب`));
-    stats.push(statCard('attendance', 'i-gold', 'اشتراكات هتنتهي', String(d.expiring_count || 0), `خلال ${d.warning_days || 7} يوم`));
-    stats.push(statCard('attendance', 'i-red', 'اشتراكات منتهية', String(d.expired_count || 0), 'محتاجة تجديد'));
+    stats.push(statCard('money', 'i-warn', 'متأخرات الشهر', money(d.overdue_amount) + ' <span class="small muted">ج.م</span>', `${d.overdue_count || 0} طالب`));
+    stats.push(statCard('attendance', 'i-warn', 'اشتراكات هتنتهي', String(d.expiring_count || 0), `خلال ${d.warning_days || 7} يوم`));
+    stats.push(statCard('attendance', 'i-warn', 'اشتراكات منتهية', String(d.expired_count || 0), 'محتاجة تجديد'));
     if (isOwner) stats.push(statCard('cash', 'i-gold', 'فرق الخزنة النهاردة', money(d.cash_diff_today) + ' <span class="small muted">ج.م</span>', `${d.cash_closed_today || 0} تقفيل`));
   } else {
     stats.push(statCard('students', 'i-navy', 'طلابي', money(d.students), `${d.groups || 0} مجموعة`));
