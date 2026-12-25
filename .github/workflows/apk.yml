@@ -30,7 +30,17 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - uses: android-actions/setup-android@v3
+      - name: Android SDK setup
+        run: |
+          SDK=/usr/local/lib/android/sdk
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          SDKM=$(ls "$SDK"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)
+          echo "sdkmanager: $SDKM"
+          yes | "$SDKM" --licenses > /dev/null 2>&1 || true
+          "$SDKM" "platform-tools" "platforms;android-34" "build-tools;34.0.0" > /dev/null 2>&1 || true
+          ls "$SDK"
+          java -version
 
       - name: Install Bubblewrap
         run: npm install -g @bubblewrap/cli
@@ -66,7 +76,7 @@ jobs:
         run: |
           ls -l
           mkdir -p out
-          cp app-release-signed.apk out/twinz-academy-${{ github.event.inputs.version_name }}.apk
+          cp app-release-signed.apk "out/twinz-academy-${{ github.event.inputs.version_name }}.apk"
           ls -l out
 
       - name: Publish as a release asset
