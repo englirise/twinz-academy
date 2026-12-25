@@ -48,6 +48,7 @@ window.VIEWS.students = async function (main) {
         <td class="hide-mobile mono">${esc(s.parent_phone || '—')}</td>
         <td class="right nowrap"><button class="btn ghost sm" data-card="${s.id}">كارت</button>
           <button class="btn ghost sm" data-stmt="${s.id}">كشف حساب</button>
+          <button class="btn ghost sm" data-grep="${s.id}">تقرير ولي الأمر</button>
           ${isAdmin ? `<button class="btn ghost sm" data-login="${s.id}">${s.user_id ? 'باسورد' : 'حساب'}</button>` : ''}
           ${isAdmin ? `<button class="btn ghost sm" data-edit="${s.id}">تعديل</button>` : ''}
           ${isOwner && s.active ? `<button class="btn danger sm" data-arch="${s.id}">أرشفة</button>` : ''}</td>
@@ -65,6 +66,8 @@ window.VIEWS.students = async function (main) {
     if (cd) { openStudentCard(cd.dataset.card); return; }
     const stm = e.target.closest('[data-stmt]');
     if (stm) { openStatement(stm.dataset.stmt); return; }
+    const grp = e.target.closest('[data-grep]');
+    if (grp) { if (window.openGuardianReport) window.openGuardianReport(grp.dataset.grep); else toast('التقرير لسه بيحمّل، جرّب تاني', 'bad'); return; }
     const lg = e.target.closest('[data-login]');
     if (lg) { const s = rows.find(r => r.id === lg.dataset.login); if (s) studentLogin(s); return; }
     const ed = e.target.closest('[data-edit]');
@@ -299,6 +302,7 @@ async function openStatement(id) {
   `, `<button class="btn" id="printStmt">طباعة / PDF</button>
       ${att ? `<button class="btn ghost" id="attRep">تقرير الحضور</button>
       <button class="btn ghost" id="waAbsence">رسالة غياب</button>` : ''}
+      <button class="btn ghost" id="grBtn">تقرير ولي الأمر</button>
       <button class="btn ghost" id="gradesBtn">كشف الدرجات</button>
       <button class="btn ghost" id="levelBtn">مستوى الطالب</button>
       ${S.me.role === 'owner' ? `<button class="btn ghost" id="portalBtn">بوابة ولي الأمر (مسودة)</button>` : ''}
@@ -307,6 +311,7 @@ async function openStatement(id) {
 
   $('#printStmt').onclick = () => printStatement(st);
   if (att && $('#attRep')) $('#attRep').onclick = () => openAttendanceReport(id, att);
+  if ($('#grBtn')) $('#grBtn').onclick = () => { if (window.openGuardianReport) window.openGuardianReport(id); };
   if ($('#gradesBtn')) $('#gradesBtn').onclick = () => openStudentGrades(id);
   if ($('#levelBtn')) $('#levelBtn').onclick = () => openStudentLevel(id);
   if ($('#portalBtn')) $('#portalBtn').onclick = () => openParentPortalDraft(id);
