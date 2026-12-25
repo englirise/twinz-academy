@@ -109,6 +109,8 @@ window.VIEWS.settings = async function (main) {
   loadNotifs();
   setTimeout(loadLinks, 250);
   setTimeout(loadLinks, 900);
+  setTimeout(loadLinks, 2200);
+  setTimeout(loadLinks, 4000);
     $('#iconFile').onchange = async (ev) => {
       const f = ev.target.files && ev.target.files[0];
       if (!f) return;
