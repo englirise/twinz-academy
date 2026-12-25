@@ -1,5 +1,5 @@
 /* Twinz Academy — service worker (offline shell) */
-const CACHE = 'twinz-v42';
+const CACHE = 'twinz-v43';
 const CORE = [
   './',
   './index.html',
@@ -18,6 +18,7 @@ const CORE = [
   './views-portal.js',
   './views-guardian.js',
   './manifest.json',
+  './logo.png',
   './icon-192.png',
   './icon-512-maskable.png',
   './icon-512.png'

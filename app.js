@@ -107,12 +107,27 @@ function applyAppIcon() {
 }
 window.applyAppIcon = applyAppIcon;
 
+/* ---------------- شعار التطبيق داخل الواجهة ---------------- */
+const DEFAULT_LOGO = 'logo.png';
+function logoURL() {
+  const l = (S.settings && S.settings.logo) || '';
+  if (l) return l;
+  try { return new URL(DEFAULT_LOGO, location.href).href; } catch (e) { return DEFAULT_LOGO; }
+}
+function applyBrandLogo() {
+  const src = logoURL();
+  document.querySelectorAll('img.brand-mark').forEach((i) => { if (i.getAttribute('src') !== src) i.src = src; });
+}
+window.logoURL = logoURL;
+window.applyBrandLogo = applyBrandLogo;
+
 async function boot() {
   const { data } = await sb.auth.getSession();
   if (data && data.session) {
     try { await loadMe(); showApp(); return; } catch (e) { console.warn(e); await sb.auth.signOut(); }
   }
   showLogin();
+  applyBrandLogo();
 }
 function showLogin() {
   $('#app').classList.add('hidden');
@@ -148,7 +163,7 @@ async function loadMe() {
   const w = await callRpc('whoami');
   if (!w || !w.profile || !w.profile.active) throw new Error('no profile');
   S.me = w.profile; S.center = w.center; S.teacher = w.teacher; S.settings = w.settings || {};
-  applyAppIcon();
+  applyAppIcon(); applyBrandLogo();
   S.branches = w.branches || [];
   await loadRefs();
 }
@@ -174,6 +189,7 @@ async function logout() {
   await sb.auth.signOut();
   S.me = null; S.center = null; S.settings = null; S.groups = []; S.subjects = []; S.teachers = []; S.branches = [];
   showLogin();
+  applyBrandLogo();
 }
 
 /* ---------------- navigation ---------------- */

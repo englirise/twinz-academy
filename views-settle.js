@@ -163,7 +163,7 @@ window.VIEWS.settle = async function (main) {
     table{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}
     th,td{border:1px solid #E4EAF3;padding:8px;text-align:right} th{background:#F4F6FA}
     tfoot td{font-weight:800;background:#F9FAFC}</style></head><body>
-    <div class="brand"><div class="logo">${esc(S.center.name)}</div><div class="muted">تسوية المدرسين — ${esc(monthLabel(cur))}</div></div>
+    <div class="brand"><div style="display:flex;align-items:center;gap:10px"><img src="${esc(logoURL())}" style="height:40px"><div class="logo">${esc(S.center.name)}</div></div><div class="muted">تسوية المدرسين — ${esc(monthLabel(cur))}</div></div>
     <table><thead><tr><th>المدرس</th><th>النسبة</th><th>مجموعات</th><th>تحصيل الشهر</th><th>المستحق</th><th>اتصرف</th><th>الباقي</th></tr></thead>
     <tbody>${rows || '<tr><td colspan="7">مفيش مدرسين</td></tr>'}</tbody>
     <tfoot><tr><td colspan="3">الإجمالي</td><td>${money(tot.collected)}</td><td>${money(tot.due)}</td><td>${money(tot.paid)}</td><td>${money(tot.remaining)}</td></tr></tfoot>

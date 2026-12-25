@@ -89,7 +89,7 @@ function cardTheme() {
   return {
     primary: st.primary_color || '#0B1B33',
     accent: st.accent_color || '#D9A521',
-    logo: st.logo || null,
+    logo: st.logo || (window.logoURL ? window.logoURL() : null),
     name: (S.center && S.center.name) || 'السنتر',
     phone: (S.center && S.center.phone) || '',
     size: st.card_size || 'cr80'

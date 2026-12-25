@@ -52,9 +52,9 @@ a{color:inherit;text-decoration:none}
 }
 .brand{display:flex; align-items:center; gap:12px; justify-content:center; margin-bottom:6px}
 .brand-mark{
-  width:46px;height:46px;border-radius:14px;display:grid;place-items:center;
+  width:46px;height:46px;border-radius:14px;display:block;flex:none;
   background:linear-gradient(150deg,var(--navy) 0%,var(--navy-3) 100%);
-  color:var(--gold); font-weight:800; font-size:19px; letter-spacing:.5px;
+  object-fit:cover; object-position:center;
   box-shadow:0 6px 16px rgba(11,27,51,.25);
 }
 .brand-name{font-weight:800; font-size:21px; letter-spacing:-.2px}

@@ -224,7 +224,7 @@
       .note{margin-top:14px;background:#FFF8E5;border:1px solid #F2DFA8;border-radius:10px;padding:10px 12px;font-size:13px}
       .foot{margin-top:18px;border-top:1px solid #E4EAF3;padding-top:8px;display:flex;justify-content:space-between}
     </style></head><body>
-    <div class="brand"><div class="logo">${esc(center)}<span>.</span></div>
+    <div class="brand"><div style="display:flex;align-items:center;gap:10px"><img src="${esc(logoURL())}" style="height:44px"><div class="logo">${esc(center)}<span>.</span></div></div>
       <div class="muted">تقرير ولي الأمر — ${mLabel(cur)} · ${new Date().toLocaleDateString('ar-EG')}</div></div>
     <h1>${esc(s.name)}</h1>
     <div class="muted">كود ${esc(s.code)} · ${esc(g.name || 'بدون مجموعة')}${g.teacher ? ' · ' + esc(g.teacher) : ''}${s.grade ? ' · ' + esc(s.grade) : ''}
