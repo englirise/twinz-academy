@@ -66,7 +66,7 @@ window.VIEWS.students = async function (main) {
     const stm = e.target.closest('[data-stmt]');
     if (stm) { openStatement(stm.dataset.stmt); return; }
     const lg = e.target.closest('[data-login]');
-    if (lg) { studentLogin(lg.dataset.login); return; }
+    if (lg) { const s = rows.find(r => r.id === lg.dataset.login); if (s) studentLogin(s); return; }
     const ed = e.target.closest('[data-edit]');
     if (ed) { window.openStudentForm(rows.find(r => r.id === ed.dataset.edit)); return; }
     const ar = e.target.closest('[data-arch]');
@@ -481,8 +481,7 @@ function printAttendanceReport(data) {
 }
 
 /* ---------- حساب دخول الطالب (بوابة الطالب) ---------- */
-async function studentLogin(id) {
-  const s = rows.find(r => r.id === id);
+async function studentLogin(s) {
   if (!s) return;
   if (!s.user_id) {
     if (!s.phone) return toast('ضيف رقم موبايل للطالب الأول', 'bad');
