@@ -301,12 +301,14 @@ if ('serviceWorker' in navigator) {
 }
 let __installPrompt = null;
 const __installBtn = () => document.getElementById('installBtn');
+const __standalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
   __installPrompt = e;
   const b = __installBtn();
-  if (b) b.classList.remove('hidden');
+  if (b && !__standalone()) b.classList.remove('hidden');
 });
+if (__standalone()) { const b = __installBtn(); if (b) b.classList.add('hidden'); }
 window.addEventListener('appinstalled', () => {
   __installPrompt = null;
   const b = __installBtn();

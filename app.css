@@ -335,3 +335,8 @@ body.offline .bottomnav { opacity: .96; }
 
 .bnav { transition: transform .16s ease, color .16s ease; }
 .bnav:active { transform: scale(.94); }
+
+/* v23b: زرار التثبيت ما يغطّيش المحتوى فوق شريط التنقّل */
+@media (max-width: 760px) {
+  .install-btn { bottom: calc(74px + env(safe-area-inset-bottom)) !important; }
+}
