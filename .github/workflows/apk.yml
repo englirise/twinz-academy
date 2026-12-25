@@ -45,6 +45,7 @@ jobs:
           echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
           yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_DIR" --licenses > /dev/null 2>&1 || true
           "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_DIR" "platform-tools" "platforms;android-34" "build-tools;34.0.0" 2>&1 | tail -3
+          mkdir -p "$SDK_DIR/bin" "$SDK_DIR/tools"
           ls "$SDK_DIR"
           ls "$SDK_DIR/platform-tools" | head -3
           ls "$SDK_DIR/build-tools"
