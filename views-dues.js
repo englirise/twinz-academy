@@ -28,13 +28,15 @@
     main.innerHTML = `
       <div class="page-head"><div class="grow"><h1>المتأخرات والحسابات</h1><p>مين عليه فلوس، ولكل مجموعة، وحساب الشهر</p></div></div>
       <div class="toolbar">
-        <select class="input" id="dMonth">${months.map(m => `<option value="${m}" ${m === cur ? 'selected' : ''}>${monthLabel(m)}</option>`).join('')}</select>
-        <select class="input" id="dGroup"><option value="">كل المجموعات</option>
+        <select class="input" id="dMonth" style="flex:1 1 44%;min-width:130px">${months.map(m => `<option value="${m}" ${m === cur ? 'selected' : ''}>${monthLabel(m)}</option>`).join('')}</select>
+        <select class="input" id="dGroup" style="flex:1 1 44%;min-width:130px"><option value="">كل المجموعات</option>
           ${S.groups.map(g => `<option value="${g.id}" ${g.id === groupId ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>
-        <button class="btn ${tab === 'arrears' ? '' : 'ghost'} sm" data-tab="arrears">المتأخرات</button>
-        <button class="btn ${tab === 'accounts' ? '' : 'ghost'} sm" data-tab="accounts">حسابات الشهر</button>
-        <div class="grow"></div>
-        <button class="btn ghost sm" id="dPrint">طباعة</button>
+        <div style="flex:1 1 100%;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <button class="btn ${tab === 'arrears' ? '' : 'ghost'} sm" data-tab="arrears">المتأخرات</button>
+          <button class="btn ${tab === 'accounts' ? '' : 'ghost'} sm" data-tab="accounts">حسابات الشهر</button>
+          <div style="flex:1"></div>
+          <button class="btn ghost sm" id="dPrint">طباعة</button>
+        </div>
       </div>
       <div id="dStats" class="grid stats" style="margin-bottom:16px"></div>
       <div id="dBody"><div class="card"><div class="empty">جارٍ التحميل…</div></div></div>`;
@@ -123,13 +125,14 @@
       const listHtml = rows.map(r => {
         const s = r.s;
         const phone = String(s.parent_phone || s.phone || '').replace(/\D/g, '');
-        return `<div class="li">
-          <div style="flex:1;min-width:0">
+        return `<div class="li" style="flex-wrap:wrap;row-gap:6px">
+          <div style="flex:1 1 100%;min-width:0">
             <div class="name">${esc(s.name)} <span class="code">${esc(s.code)}</span></div>
             <div class="meta">${esc(gname(s.group_id))} · ${r.last ? 'مدفوع لحد ' + esc(monthLabel(ymOf(r.last))) : 'ولا مرة دفع'}</div>
           </div>
           <span class="chip red">${r.months} شهر</span>
           <b style="white-space:nowrap">${money(r.due)} <span class="small muted">ج.م</span></b>
+          <div style="flex:1"></div>
           ${phone ? `<button class="btn ghost sm" data-wa="${s.id}">تذكير</button>` : ''}
           <button class="btn sm" data-collect="${s.id}">تحصيل</button>
         </div>`;
@@ -147,11 +150,11 @@
         <div class="card" style="margin-bottom:16px">
           <div class="card-head"><h2>متأخرات المجموعات</h2><div class="grow"></div><span class="chip">${gsum.length} مجموعة</span></div>
           <div class="scroll-x"><table class="table">
-            <thead><tr><th>المجموعة</th><th>طلاب متأخرين</th><th>مجموع الشهور</th><th>المبلغ</th></tr></thead>
+            <thead><tr><th>المجموعة</th><th>طلاب متأخرين</th><th>المبلغ</th></tr></thead>
             <tbody>${gsum.map(g => `<tr>
-              <td>${esc(g.name)}</td><td>${g.n}</td><td>${g.months}</td>
+              <td>${esc(g.name)}</td><td>${g.n}</td>
               <td><b>${money(g.amount)}</b> ج.م</td></tr>`).join('')}</tbody>
-            <tfoot><tr><td><b>الإجمالي</b></td><td>${rows.length}</td><td>${gsum.reduce((a, g) => a + g.months, 0)}</td><td><b>${money(totalDue)}</b> ج.م</td></tr></tfoot>
+            <tfoot><tr><td><b>الإجمالي</b></td><td>${rows.length}</td><td><b>${money(totalDue)}</b> ج.م</td></tr></tfoot>
           </table></div>
         </div>
         <div class="card">
