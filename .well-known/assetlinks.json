@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "io.github.twinzacademy",
+      "sha256_cert_fingerprints": [
+        "9B:85:D4:5F:84:D6:97:5E:D5:AC:53:36:9B:DE:75:FD:7C:8E:25:A9:9A:03:71:59:2F:96:68:47:72:82:60:61"
+      ]
+    }
+  }
+]
