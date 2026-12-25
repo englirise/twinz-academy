@@ -49,6 +49,7 @@ window.VIEWS.students = async function (main) {
         <td class="right nowrap"><button class="btn ghost sm" data-card="${s.id}">كارت</button>
           <button class="btn ghost sm" data-stmt="${s.id}">كشف حساب</button>
           <button class="btn ghost sm" data-grep="${s.id}">تقرير ولي الأمر</button>
+          <button class="btn ghost sm" data-wa="${s.id}">واتساب</button>
           ${isAdmin ? `<button class="btn ghost sm" data-login="${s.id}">${s.user_id ? 'باسورد' : 'حساب'}</button>` : ''}
           ${isAdmin ? `<button class="btn ghost sm" data-edit="${s.id}">تعديل</button>` : ''}
           ${isOwner && s.active ? `<button class="btn danger sm" data-arch="${s.id}">أرشفة</button>` : ''}</td>
@@ -66,6 +67,8 @@ window.VIEWS.students = async function (main) {
     if (cd) { openStudentCard(cd.dataset.card); return; }
     const stm = e.target.closest('[data-stmt]');
     if (stm) { openStatement(stm.dataset.stmt); return; }
+    const wab = e.target.closest('[data-wa]');
+    if (wab) { if (window.guardianWhatsApp) window.guardianWhatsApp(wab.dataset.wa); else toast('جرّب تاني بعد التحميل', 'bad'); return; }
     const grp = e.target.closest('[data-grep]');
     if (grp) { if (window.openGuardianReport) window.openGuardianReport(grp.dataset.grep); else toast('التقرير لسه بيحمّل، جرّب تاني', 'bad'); return; }
     const lg = e.target.closest('[data-login]');

@@ -157,6 +157,24 @@
     };
   };
 
+
+  // One press: build the summary and open WhatsApp, without opening the report
+  window.guardianWhatsApp = async function (studentId, month) {
+    const months = monthsList();
+    const cur = (month && months.includes(month)) ? month
+      : (months.includes(monthKey()) ? monthKey() : months[months.length - 1]);
+    let d;
+    try { d = await loadReport(studentId, cur); } catch (e) { return toast('تعذر تحميل بيانات الطالب', 'bad'); }
+    if (!d.st) return toast(d.err || 'تعذر تحميل بيانات الطالب', 'bad');
+    const s = d.st.student || {};
+    const g = d.st.group || {};
+    const phone = String(s.parent_phone || s.phone || '').replace(/\D/g, '');
+    if (!phone) return toast('مفيش رقم لولي الأمر', 'bad');
+    const intl = phone.startsWith('0') ? '20' + phone.slice(1) : (phone.startsWith('20') ? phone : '20' + phone);
+    const txt = guardianText({ s, g, att: d.att || {}, st: d.st, gr: d.gr, cur, note: '' });
+    window.open('https://wa.me/' + intl + '?text=' + encodeURIComponent(txt), '_blank');
+  };
+
   function guardianText({ s, g, att, st, gr, cur, note }) {
     const center = (S.center && S.center.name) || '';
     const phone = (S.center && S.center.phone) || '';
