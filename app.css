@@ -364,3 +364,58 @@ body:has(#installBtn:not(.hidden)) .install-btn { max-width: 320px; left: 50%; t
     padding: 9px 12px !important; font-size: 13px !important; line-height: 1.2 !important;
   }
 }
+
+/* ============================================================
+   v54 — صفر سكرول أفقي على الموبايل + توحيد الشكل
+   ============================================================ */
+@media(max-width:959px){
+  html, body { overflow-x: hidden; }
+  .main { overflow-x: hidden; }
+  .scroll-x { overflow-x: visible !important; }
+  .scroll-x .table { min-width: 0 !important; }
+  .search { min-width: 0; flex: 1 1 100%; }
+  .toolbar .input, .toolbar select.input { min-width: 0; flex: 1 1 44%; width: auto; }
+  .toolbar .btn { flex: 1 1 auto; }
+  .page-head { gap: 8px; }
+  .page-head .btn { flex: 0 0 auto; }
+
+  /* الجداول تتحول كروت */
+  .table { display: block; width: 100%; }
+  .table thead { display: none; }
+  .table tbody, .table tfoot { display: block; }
+  .table tr {
+    display: block; border: 1px solid var(--line); border-radius: 14px;
+    margin: 0 0 10px; padding: 4px 12px; background: #fff;
+  }
+  .table tr:hover td { background: transparent; }
+  .table td {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    border: none; padding: 6px 0; font-size: 13.5px; text-align: start; min-width: 0;
+    white-space: normal; overflow-wrap: anywhere;
+  }
+  .table td::before {
+    content: attr(data-label); color: var(--muted); font-size: 12px; font-weight: 700;
+    flex: 0 0 auto; max-width: 46%;
+  }
+  .table td:not([data-label])::before, .table td[data-label=""]::before { content: none; }
+  .table td:first-child {
+    font-size: 15px; font-weight: 800; border-bottom: 1px solid var(--line);
+    padding: 8px 0 8px; margin-bottom: 2px;
+  }
+  .table td:first-child::before { content: none; }
+  .table tfoot tr { background: #F9FAFC; }
+  .table tfoot td { font-weight: 800; }
+  .table td .btn { margin: 2px 0; }
+}
+
+/* توحيد الأزرار والتركيز */
+.btn { min-height: 40px; }
+.btn.sm { min-height: 32px; }
+.btn:focus-visible, .nav-item:focus-visible, .bnav:focus-visible {
+  outline: 2px solid var(--gold); outline-offset: 2px;
+}
+.card { border-radius: 16px; }
+.card-head { padding: 14px 18px; }
+.card.pad { padding: 18px; }
+.grid.stats { gap: 12px; }
+.empty { padding: 34px 20px; color: var(--muted); }

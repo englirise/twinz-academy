@@ -284,6 +284,32 @@ function renderShell() {
   $('#sideAvatar').textContent = initials(name);
 }
 
+/* موبايل: ننقل عناوين الجدول لكل خلية عشان تتحول كروت بعناوين */
+function labelTables(root) {
+  (root || document).querySelectorAll('table.table').forEach((t) => {
+    const heads = [...t.querySelectorAll('thead th')].map((th) => (th.textContent || '').trim());
+    if (!heads.length) return;
+    t.querySelectorAll('tbody tr, tfoot tr').forEach((tr) => {
+      [...tr.children].forEach((td, i) => {
+        if (td.tagName !== 'TD') return;
+        if (!td.hasAttribute('data-label')) td.setAttribute('data-label', heads[i] || '');
+      });
+    });
+  });
+}
+window.labelTables = labelTables;
+
+function watchTables() {
+  const main = document.getElementById('main');
+  if (!main || main.dataset.lw) return;
+  main.dataset.lw = '1';
+  let t = null;
+  new MutationObserver(() => {
+    clearTimeout(t);
+    t = setTimeout(() => labelTables(main), 120);
+  }).observe(main, { childList: true, subtree: true });
+}
+
 function go(view, params = {}) {
   location.hash = '#/' + view + (params.id ? '/' + params.id : '');
 }
@@ -301,6 +327,8 @@ function route() {
   main.innerHTML = skeleton();
   Promise.resolve(fn(main, S.params)).then(() => {
     main.classList.add('view-in');
+    labelTables(main);
+    watchTables();
   }).catch(err => {
     console.error(err);
     main.innerHTML = `<div class="card pad"><div class="warn">حصل خطأ في تحميل الشاشة: ${esc(err.message || err)}</div></div>`;
