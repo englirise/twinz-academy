@@ -21,7 +21,7 @@ const S = {
   cache: {}
 };
 
-const ROLE_LABEL = { owner: 'المالك', secretary: 'سكرتير', teacher: 'مدرس' };
+const ROLE_LABEL = { owner: 'المالك', secretary: 'سكرتير', teacher: 'مدرس', student: 'طالب' };
 const DAYS = [['sat','السبت'],['sun','الأحد'],['mon','الاثنين'],['tue','الثلاثاء'],['wed','الأربعاء'],['thu','الخميس'],['fri','الجمعة']];
 const DAY_INDEX = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
 const STATUS = { present: 'حاضر', absent: 'غائب', late: 'متأخر', excused: 'بعذر' };
@@ -179,6 +179,7 @@ const ICONS = {
 
 function navItems() {
   const r = S.me.role;
+  if (r === 'student') return [{ id: 'portal', label: 'بوابتي', icon: 'mywork' }];
   const items = [{ id: 'home', label: 'الرئيسية', icon: 'home' }];
   if (r === 'owner' || r === 'secretary' || r === 'teacher') items.push({ id: 'attendance', label: 'الحضور', icon: 'attendance' });
   items.push({ id: 'scan', label: 'المسح', icon: 'scan' });
@@ -222,7 +223,7 @@ function route() {
   const h = (location.hash || '#/home').replace(/^#\/?/, '');
   const [view, id] = h.split('/');
   const allowed = navItems().map(i => i.id);
-  S.view = allowed.includes(view) ? view : 'home';
+  S.view = allowed.includes(view) ? view : allowed[0];
   S.params = { id };
   renderShell();
   const fn = (window.VIEWS || {})[S.view] || window.VIEWS.home;

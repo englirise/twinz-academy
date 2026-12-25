@@ -48,6 +48,7 @@ window.VIEWS.students = async function (main) {
         <td class="hide-mobile mono">${esc(s.parent_phone || '—')}</td>
         <td class="right nowrap"><button class="btn ghost sm" data-card="${s.id}">كارت</button>
           <button class="btn ghost sm" data-stmt="${s.id}">كشف حساب</button>
+          ${isAdmin ? `<button class="btn ghost sm" data-login="${s.id}">${s.user_id ? 'باسورد' : 'حساب'}</button>` : ''}
           ${isAdmin ? `<button class="btn ghost sm" data-edit="${s.id}">تعديل</button>` : ''}
           ${isOwner && s.active ? `<button class="btn danger sm" data-arch="${s.id}">أرشفة</button>` : ''}</td>
       </tr>`).join('')}</tbody></table></div>
@@ -64,6 +65,8 @@ window.VIEWS.students = async function (main) {
     if (cd) { openStudentCard(cd.dataset.card); return; }
     const stm = e.target.closest('[data-stmt]');
     if (stm) { openStatement(stm.dataset.stmt); return; }
+    const lg = e.target.closest('[data-login]');
+    if (lg) { studentLogin(lg.dataset.login); return; }
     const ed = e.target.closest('[data-edit]');
     if (ed) { window.openStudentForm(rows.find(r => r.id === ed.dataset.edit)); return; }
     const ar = e.target.closest('[data-arch]');
@@ -475,4 +478,43 @@ function printAttendanceReport(data) {
   if (!w) return toast('المتصفح منع نافذة الطباعة', 'bad');
   w.document.write(html); w.document.close();
   setTimeout(() => { try { w.focus(); w.print(); } catch (e) {} }, 400);
+}
+
+/* ---------- حساب دخول الطالب (بوابة الطالب) ---------- */
+async function studentLogin(id) {
+  const s = rows.find(r => r.id === id);
+  if (!s) return;
+  if (!s.user_id) {
+    if (!s.phone) return toast('ضيف رقم موبايل للطالب الأول', 'bad');
+    openModal('حساب دخول للطالب', `
+      <p style="margin:0 0 10px">هيتعمل حساب للطالب <b>${esc(s.name)}</b> يدخل بيه بوابة الطالب على نفس الموقع.</p>
+      <div class="small muted">رقم الدخول: <b class="mono">${esc(s.phone)}</b> — والباسورد هيظهر مرة واحدة بعد الإنشاء.</div>`,
+      `<button class="btn" id="mkLogin">إنشاء الحساب</button><button class="btn ghost" data-act="close-modal">إلغاء</button>`);
+    $('#mkLogin').onclick = async () => {
+      const b = $('#mkLogin'); b.disabled = true; b.textContent = 'جارٍ الإنشاء…';
+      try {
+        const r = await callRpc('admin_create_student_login', { p_student: s.id });
+        showCreds(s.name, r.login_phone, r.password);
+      } catch (err) { b.disabled = false; b.textContent = 'إنشاء الحساب'; toast(err.message, 'bad'); }
+    };
+    return;
+  }
+  confirmDlg('إعادة تعيين باسورد', `تعمل باسورد جديد للطالب «${esc(s.name)}»؟ القديم بيبقى مش صالح على طول.`, 'إعادة تعيين', async () => {
+    try {
+      const r = await callRpc('admin_student_password', { p_student: s.id });
+      showCreds(s.name, r.login_phone, r.password);
+    } catch (err) { toast(err.message, 'bad'); }
+  });
+}
+function showCreds(name, phone, pw) {
+  openModal('بيانات دخول الطالب', `
+    <p style="margin:0 0 10px">سلّم البيانات دي للطالب — الباسورد مش هيظهر تاني.</p>
+    <div class="card pad" style="margin:0">
+      <div class="small muted">الاسم</div><b>${esc(name)}</b>
+      <div class="small muted" style="margin-top:8px">رقم الدخول</div><b class="mono">${esc(phone)}</b>
+      <div class="small muted" style="margin-top:8px">الباسورد</div><b class="mono" style="font-size:18px">${esc(pw)}</b>
+    </div>
+    <div class="small muted" style="margin-top:10px">يدخل من نفس لينك الموقع ويختار «الدخول للموظفين والإدارة» — عادي، بيدخل برقمه.</div>`,
+    `<button class="btn" data-act="close-modal">تم</button>`);
+  if (window.__studentsReload) window.__studentsReload();
 }
