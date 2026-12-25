@@ -26,6 +26,8 @@ window.VIEWS.settings = async function (main) {
     if (e.target.id === 'iconPick') { $('#iconFile').click(); return; }
     if (e.target.id === 'iconClear') { await saveAppIcon(null); return; }
     if (e.target.id === 'iconDown') { downloadIcons(); return; }
+    if (e.target.id === 'notifSave') { await notifSave(); return; }
+    if (e.target.id === 'notifTest') { await notifTest(); return; }
     if (e.target.id === 'backupNow') { await backupNow(); return; }
     if (e.target.dataset.bkdl) { await backupDownload(e.target.dataset.bkdl); return; }
     if (e.target.id === 'logoClear') { S.cache.logoNew = ''; renderLogoBox(); return; }
@@ -79,6 +81,10 @@ window.VIEWS.settings = async function (main) {
       <div class="small muted" style="margin:4px 0 8px">نسخة كاملة من كل بيانات السنتر بتتعمل تلقائيًا كل يوم 3 الفجر، وبنحتفظ بآخر 30 يوم. تقدر تنزّل أي نسخة عندك.</div>
       <div id="backupBox"><div class="empty">جارٍ التحميل…</div></div>
       <div class="divider"></div>
+      <b>الإشعارات</b>
+      <div class="small muted" style="margin:4px 0 8px">النظام بيجهّز رسالة عربية لكل حدث، وبيبعتها لولي الأمر على تيليجرام لما يتربط. اختار اللي يهمك.</div>
+      <div id="notifBox"><div class="empty">جارٍ التحميل…</div></div>
+      <div class="divider"></div>
       <b>ألوان السنتر</b>
       <div class="row" style="gap:12px;margin-top:8px">
         <div class="field" style="flex:1"><label>اللون الأساسي</label><input type="color" class="input" id="c_primary" value="${esc(st.primary_color || '#0B1B33')}" style="height:44px;padding:4px"></div>
@@ -98,6 +104,7 @@ window.VIEWS.settings = async function (main) {
     renderLogoBox();
     renderIconBox();
   loadBackups();
+  loadNotifs();
     $('#iconFile').onchange = async (ev) => {
       const f = ev.target.files && ev.target.files[0];
       if (!f) return;
@@ -122,6 +129,70 @@ window.VIEWS.settings = async function (main) {
 
   function currentIcon() { return (S.settings && S.settings.app_icon) || null; }
 
+
+
+  const NOTIF_KINDS = { absent: 'غياب', late: 'تأخير', present: 'حضور', payment: 'دفعة', expiry: 'قرب انتهاء' };
+  const NOTIF_STATUS = { queued: ['في الانتظار', ''], sent: ['اتبعت', 'green'], skipped: ['متخطى', 'gold'], failed: ['فشل', 'red'] };
+
+  async function loadNotifs() {
+    const box = $('#notifBox');
+    if (!box) return;
+    let st = {}, rows = [];
+    try { st = await callRpc('notif_settings_get', {}); } catch (e) { st = {}; }
+    try { rows = await callRpc('notif_list', { p_limit: 30 }); } catch (e) { rows = []; }
+    const chk = (id, label, on) => `<label class="row" style="gap:8px;align-items:center;padding:6px 0">
+        <input type="checkbox" id="${id}" ${on ? 'checked' : ''} style="width:18px;height:18px">
+        <span class="small">${label}</span></label>`;
+    box.innerHTML = `
+      <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:6px 18px">
+        ${chk('n_absent', 'غياب الطالب', st.absent_on !== false)}
+        ${chk('n_late', 'تأخير الطالب', st.late_on !== false)}
+        ${chk('n_present', 'حضور الطالب', st.present_on === true)}
+        ${chk('n_payment', 'استلام دفعة', st.payment_on !== false)}
+        ${chk('n_expiry', 'اشتراك قرب ينتهي', st.expiry_on !== false)}
+      </div>
+      <div class="row" style="gap:10px;margin-top:10px;align-items:center;flex-wrap:wrap">
+        <select class="input" id="n_channel" style="width:auto">
+          <option value="telegram" ${st.channel !== 'whatsapp' ? 'selected' : ''}>تيليجرام</option>
+          <option value="whatsapp" ${st.channel === 'whatsapp' ? 'selected' : ''}>واتساب (لسه مش مفعّل)</option>
+        </select>
+        <button class="btn sm" id="notifSave">حفظ</button>
+        <button class="btn ghost sm" id="notifTest">تجربة إشعار</button>
+      </div>
+      <div class="small muted" style="margin-top:8px">محتاج توكن بوت تيليجرام من @BotFather، وكل ولي أمر يربط مرة واحدة بكود.</div>
+      <div class="scroll-x" style="max-height:260px;overflow:auto;margin-top:12px">
+        <table class="table"><thead><tr><th>الوقت</th><th>النوع</th><th>الطالب</th><th>الرسالة</th><th>الحالة</th></tr></thead>
+        <tbody>${(rows || []).length ? rows.map(n => {
+          const s2 = NOTIF_STATUS[n.status] || [n.status, ''];
+          return `<tr>
+            <td class="small nowrap">${esc(new Date(n.created_at).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))}</td>
+            <td class="small">${esc(NOTIF_KINDS[n.kind] || n.kind)}</td>
+            <td class="small">${esc(n.student || '—')}</td>
+            <td class="small" style="max-width:280px">${esc(String(n.body || '').split('\n').slice(0, 2).join(' · '))}</td>
+            <td>${s2[1] ? `<span class="chip ${s2[1]}">${s2[0]}</span>` : `<span class="chip">${s2[0]}</span>`}</td>
+          </tr>`;
+        }).join('') : '<tr><td colspan="5" class="empty">مفيش إشعارات لسه</td></tr>'}</tbody></table>
+      </div>`;
+  }
+
+  async function notifSave() {
+    const v = (id) => !!($('#' + id) && $('#' + id).checked);
+    try {
+      await callRpc('notif_settings_set', {
+        p_absent: v('n_absent'), p_late: v('n_late'), p_present: v('n_present'),
+        p_payment: v('n_payment'), p_expiry: v('n_expiry'),
+        p_channel: ($('#n_channel') || {}).value || 'telegram'
+      });
+      toast('اتحفظت', 'ok');
+    } catch (e) { toast(e.message, 'bad'); }
+    await loadNotifs();
+  }
+
+  async function notifTest() {
+    try { await callRpc('notif_test', {}); toast('اتجهّز إشعار تجربة', 'ok'); }
+    catch (e) { toast(e.message, 'bad'); }
+    await loadNotifs();
+  }
 
   async function loadBackups() {
     const box = $('#backupBox');
@@ -531,22 +602,26 @@ window.VIEWS.settings = async function (main) {
         ${S.branches.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join('')}</select></div>` : ''}
       <div class="field" id="st_teacherWrap" style="display:none"><label>ربط بمدرس موجود (اختياري)</label><select class="input" id="st_teacher">
         <option value="">— إنشاء مدرس جديد بنفس الاسم —</option>${S.teachers.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select></div>
-      <div class="info">الباسورد هيتولّد من النظام ويظهر لك مرة واحدة بعد الإنشاء — سلّمه للموظف وقتها.</div>
+      <div class="field"><label>الباسورد (اختياري)</label><input class="input mono" id="st_pass" placeholder="سيبه فاضي والنظام هيولّد واحد" autocomplete="new-password"></div>
+      <div class="info">لو سيبت الباسورد فاضي، النظام هيولّد واحد ويظهر لك مرة واحدة بعد الإنشاء — سلّمه للموظف وقتها.</div>
     `, `<button class="btn" id="saveStaff">إنشاء الحساب</button><button class="btn ghost" data-act="close-modal">إلغاء</button>`);
     $('#st_role').onchange = (e) => { $('#st_teacherWrap').style.display = e.target.value === 'teacher' ? '' : 'none'; };
     $('#saveStaff').onclick = async () => {
       const name = $('#st_name').value.trim(), phone = normPhone($('#st_phone').value);
       if (!name || !phone) return toast('كمّل البيانات', 'bad');
       try {
+        const typedPw = ($('#st_pass') && $('#st_pass').value || '').trim();
+        if (typedPw && typedPw.length < 6) return toast('الباسورد لازم 6 حروف على الأقل', 'bad');
         const r = await callRpc('admin_create_staff', {
-          p_phone: phone, p_password: null, p_full_name: name, p_role: $('#st_role').value,
+          p_phone: phone, p_password: typedPw || null, p_full_name: name, p_role: $('#st_role').value,
           p_teacher_id: $('#st_teacher').value || null
         });
         if ($('#st_branch') && $('#st_branch').value && r.user_id) {
           await sb.from('profiles').update({ branch_id: $('#st_branch').value }).eq('id', r.user_id);
         }
         await loadRefs();
-        showPasswordOnce(name, phone, r.password, 'تم إنشاء الحساب');
+        if (typeof loadStaff === 'function') { try { await loadStaff(); } catch (e) {} }
+        showPasswordOnce(name, phone, typedPw || r.password, 'تم إنشاء الحساب');
       } catch (e) { toast(e.message, 'bad'); }
     };
   }
