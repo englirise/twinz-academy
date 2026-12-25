@@ -276,6 +276,11 @@ select.input{background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://ww
 @media(min-width:960px){
   .only-desktop{display:initial}
 }
+.phone-only{display:none}
+@media(max-width:959px){
+  .phone-only{display:block}
+  .desk-only{display:none !important}
+}
 
 /* ============ كارت الطالب (QR + باركود) ============ */
 .card-stage{display:flex;justify-content:center;padding:6px 0 4px}

@@ -42,7 +42,21 @@ window.VIEWS.students = async function (main) {
   function render() {
     const list = filtered();
     if (!list.length) { $('#stuWrap').innerHTML = `<div class="empty">مفيش طلاب مطابقين</div>`; return; }
-    $('#stuWrap').innerHTML = `<div class="scroll-x"><table class="table">
+    const phoneRows = list.map(s => `<div class="li" style="flex-wrap:wrap;row-gap:6px">
+        <div style="flex:1 1 100%;min-width:0">
+          <div class="name">${esc(s.name)} <span class="code" style="white-space:nowrap">${esc(s.code)}</span>${s.active ? '' : ' <span class="chip warn">متوقف</span>'}</div>
+          <div class="meta">${esc(gname(s.group_id))}${(S.branches || []).length && (S.groups.find(x => x.id === s.group_id) || {}).branch_id ? ' · ' + esc((S.branches.find(b => b.id === (S.groups.find(x => x.id === s.group_id) || {}).branch_id) || {}).name || '') : ''}${s.parent_phone ? ' · ' + esc(s.parent_phone) : ''}</div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;flex:1 1 100%">
+          <button class="btn ghost sm" data-stmt="${s.id}">كشف حساب</button>
+          <button class="btn ghost sm" data-wa="${s.id}">واتساب</button>
+          ${isAdmin ? `<button class="btn ghost sm" data-edit="${s.id}">تعديل</button>` : ''}
+          ${isOwner && s.active ? `<button class="btn ghost sm" data-pause="${s.id}">إيقاف</button>` : ''}
+          ${isOwner && !s.active ? `<button class="btn sm" data-resume="${s.id}">تفعيل</button>` : ''}
+        </div>
+      </div>`).join('');
+    $('#stuWrap').innerHTML = `<div class="phone-only"><div class="list">${phoneRows}</div></div>
+      <div class="scroll-x desk-only"><table class="table">
       <thead><tr><th>الطالب</th><th>الكود</th><th>المجموعة</th><th class="hide-mobile">موبايل الطالب</th><th class="hide-mobile">ولي الأمر</th><th></th></tr></thead>
       <tbody>${list.map(s => `<tr data-id="${s.id}">
         <td><b>${esc(s.name)}</b>${s.active ? '' : ' <span class="chip warn">متوقف</span>'}</td>
