@@ -124,7 +124,14 @@ window.applyBrandLogo = applyBrandLogo;
 async function boot() {
   const { data } = await sb.auth.getSession();
   if (data && data.session) {
-    try { await loadMe(); showApp(); return; } catch (e) { console.warn(e); await sb.auth.signOut(); }
+    for (let i = 0; i < 2; i++) {
+      try { await loadMe(); showApp(); return; }
+      catch (e) {
+        console.warn(e);
+        if (i === 0) await new Promise(r => setTimeout(r, 1200));
+        else await sb.auth.signOut();
+      }
+    }
   }
   showLogin();
   applyBrandLogo();

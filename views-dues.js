@@ -55,6 +55,7 @@
       return;
     }
 
+    const signed = (n) => `<span dir="ltr" style="display:inline-block">${money(n)}</span>`;
     const gOf = (id) => S.groups.find(g => g.id === id) || null;
     const gname = (id) => (gOf(id) || {}).name || 'بدون مجموعة';
     const feeOf = (s) => Number((gOf(s.group_id) || {}).monthly_fee || 0);
@@ -111,7 +112,7 @@
         statCard('money', 'i-green', 'محصّل الشهر', money(collectedCur) + ' <span class="small muted">ج.م</span>', `خصومات ${money(discCur)} · ${monthLabel(cur)}`),
         statCard('money', 'i-red', 'متأخر الشهر', money(Math.max(0, expected - collectedCur)) + ' <span class="small muted">ج.م</span>', `متوقع ${money(expected)} ج.م`),
         statCard('cash', 'i-gold', 'مصروفات الشهر', money(spent) + ' <span class="small muted">ج.م</span>', `${expsCur.length} مصروف`),
-        statCard('report', 'i-navy', 'الصافي', money(collectedCur - spent) + ' <span class="small muted">ج.م</span>', 'محصّل − مصروفات')
+        statCard('report', 'i-navy', 'الصافي', signed(collectedCur - spent) + ' <span class="small muted">ج.م</span>', 'محصّل − مصروفات')
       ].join('');
     }
 
@@ -197,7 +198,7 @@
           <div class="list">${mrows.map(r => `<div class="li">
             <div style="flex:1;min-width:0"><div class="name">${monthLabel(r.m)}</div>
               <div class="meta">متوقع ${money(r.exp)} · محصّل ${money(r.col)} · متأخر ${money(r.due)} · مصروفات ${money(r.sp)}</div></div>
-            <b style="white-space:nowrap;color:${r.col - r.sp >= 0 ? 'var(--green)' : 'var(--red)'}">${money(r.col - r.sp)} <span class="small muted">ج.م</span></b>
+            <b style="white-space:nowrap;color:${r.col - r.sp >= 0 ? 'var(--green)' : 'var(--red)'}">${signed(r.col - r.sp)} <span class="small muted">ج.م</span></b>
           </div>`).join('')}</div>
         </div>`;
     }
