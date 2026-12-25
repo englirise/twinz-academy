@@ -136,7 +136,7 @@ window.VIEWS.settings = async function (main) {
     box.innerHTML = `<div class="scroll-x" style="max-height:240px;overflow:auto"><table class="table">
       <thead><tr><th>التاريخ</th><th>الحجم</th><th></th></tr></thead>
       <tbody>${rows.map(b => `<tr>
-        <td class="small">${esc(String(b.created_at).slice(0, 16).replace('T', ' '))}</td>
+        <td class="small">${esc(new Date(b.created_at).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }))}</td>
         <td class="small mono">${(Number(b.bytes) / 1024).toFixed(0)} KB</td>
         <td class="right"><button class="btn ghost sm" data-bkdl="${b.id}">تنزيل</button></td>
       </tr>`).join('')}</tbody></table></div>
