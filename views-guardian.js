@@ -187,7 +187,7 @@
     L.push(`المجموعة: ${g.name || '—'} · ${mLabel(cur)}`);
     if (att && att.attended != null) {
       const a = attStats(att);
-      L.push(`الحضور: ${a.pct != null ? a.big + ' حصة (' + a.pct + '%)' : a.big}${Number(att.absent) ? ' — غاب ' + att.absent : ''}`);
+      L.push(`الحضور: ${a.pct != null ? a.big + ' (' + a.pct + '%)' : 'حضر ' + a.big}${Number(att.absent) ? ' — غاب ' + att.absent : ''}`);
     }
     if (gr && gr.average_pct != null) L.push(`الدرجات: متوسط ${gr.average_pct}%${last ? ' — ' + last.name + ': ' + last.score + '/' + last.max_score : ''}`);
     L.push(`الحساب: ${stt.label}${stt.until ? ' لحد ' + stt.until : ''} — المتبقي ${money(st.remaining)} ج.م`);
