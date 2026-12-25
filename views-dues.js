@@ -100,7 +100,7 @@
     if (tab === 'arrears') {
       $('#dStats').innerHTML = [
         statCard('money', 'i-red', 'إجمالي المتأخرات', money(totalDue) + ' <span class="small muted">ج.م</span>', `${rows.length} طالب من ${groupRows.length}`),
-        statCard('money', 'i-gold', 'متأخر ' + monthLabel(cur), money(Math.max(0, expected - collectedCur)) + ' <span class="small muted">ج.م</span>', `متوقع ${money(expected)} · محصّل ${money(collectedCur)}`),
+        statCard('money', 'i-gold', 'متأخر الشهر', money(Math.max(0, expected - collectedCur)) + ' <span class="small muted">ج.م</span>', `متوقع ${money(expected)} · محصّل ${money(collectedCur)}`),
         statCard('attendance', 'i-navy', 'أقدم تأخر', oldest ? oldest + ' شهر' : '—', oldest ? 'أقصى مدة متأخرة' : 'كله مسدد')
       ].join('');
     } else {
@@ -108,8 +108,8 @@
       const spent = expsCur.reduce((a, x) => a + Number(x.amount || 0), 0);
       const discCur = groupRows.reduce((a, s) => a + pays.filter(p => p.student_id === s.id && p.month === cur).reduce((x, p) => x + Number(p.discount || 0), 0), 0);
       $('#dStats').innerHTML = [
-        statCard('money', 'i-green', 'محصّل ' + monthLabel(cur), money(collectedCur) + ' <span class="small muted">ج.م</span>', `خصومات ${money(discCur)} ج.م`),
-        statCard('money', 'i-red', 'متأخر ' + monthLabel(cur), money(Math.max(0, expected - collectedCur)) + ' <span class="small muted">ج.م</span>', `متوقع ${money(expected)} ج.م`),
+        statCard('money', 'i-green', 'محصّل الشهر', money(collectedCur) + ' <span class="small muted">ج.م</span>', `خصومات ${money(discCur)} · ${monthLabel(cur)}`),
+        statCard('money', 'i-red', 'متأخر الشهر', money(Math.max(0, expected - collectedCur)) + ' <span class="small muted">ج.م</span>', `متوقع ${money(expected)} ج.م`),
         statCard('cash', 'i-gold', 'مصروفات الشهر', money(spent) + ' <span class="small muted">ج.م</span>', `${expsCur.length} مصروف`),
         statCard('report', 'i-navy', 'الصافي', money(collectedCur - spent) + ' <span class="small muted">ج.م</span>', 'محصّل − مصروفات')
       ].join('');
@@ -149,13 +149,14 @@
       $('#dBody').innerHTML = `
         <div class="card" style="margin-bottom:16px">
           <div class="card-head"><h2>متأخرات المجموعات</h2><div class="grow"></div><span class="chip">${gsum.length} مجموعة</span></div>
-          <div class="scroll-x"><table class="table">
-            <thead><tr><th>المجموعة</th><th>طلاب متأخرين</th><th>المبلغ</th></tr></thead>
-            <tbody>${gsum.map(g => `<tr>
-              <td>${esc(g.name)}</td><td>${g.n}</td>
-              <td><b>${money(g.amount)}</b> ج.م</td></tr>`).join('')}</tbody>
-            <tfoot><tr><td><b>الإجمالي</b></td><td>${rows.length}</td><td><b>${money(totalDue)}</b> ج.م</td></tr></tfoot>
-          </table></div>
+          <div class="list">${gsum.map(g => `<div class="li">
+            <div style="flex:1;min-width:0"><div class="name">${esc(g.name)}</div>
+              <div class="meta">${g.n} طالب متأخر · ${g.months} شهر</div></div>
+            <b style="white-space:nowrap">${money(g.amount)} <span class="small muted">ج.م</span></b>
+          </div>`).join('')}
+            <div class="li" style="background:#F9FAFC"><b style="flex:1">الإجمالي</b>
+              <b style="white-space:nowrap">${money(totalDue)} <span class="small muted">ج.م</span></b></div>
+          </div>
         </div>
         <div class="card">
           <div class="card-head"><h2>مين عليه فلوس</h2><div class="grow"></div><span class="chip red">${money(totalDue)} ج.م</span></div>
@@ -183,23 +184,21 @@
       $('#dBody').innerHTML = `
         <div class="card" style="margin-bottom:16px">
           <div class="card-head"><h2>حساب المجموعات — ${monthLabel(cur)}</h2></div>
-          <div class="scroll-x"><table class="table">
-            <thead><tr><th>المجموعة</th><th>طلاب</th><th>متوقع</th><th>محصّل</th><th>متأخر</th><th>نسبة التحصيل</th></tr></thead>
-            <tbody>${gtable.map(r => `<tr>
-              <td>${esc(r.g.name)}</td><td>${r.n}</td><td>${money(r.exp)}</td><td><b>${money(r.col)}</b></td>
-              <td>${money(Math.max(0, r.exp - r.col))}</td>
-              <td><span class="chip ${r.pct >= 100 ? 'green' : r.pct >= 60 ? 'gold' : 'red'}">${r.pct}%</span></td></tr>`).join('')}</tbody>
-          </table></div>
+          <div class="list">${gtable.map(r => `<div class="li" style="flex-wrap:wrap;row-gap:4px">
+            <div style="flex:1 1 100%;min-width:0"><div class="name">${esc(r.g.name)}</div>
+              <div class="meta">${r.n} طالب · متوقع ${money(r.exp)} · متأخر ${money(Math.max(0, r.exp - r.col))}</div></div>
+            <span class="chip ${r.pct >= 100 ? 'green' : r.pct >= 60 ? 'gold' : 'red'}">${r.pct}%</span>
+            <div style="flex:1"></div>
+            <b style="white-space:nowrap">${money(r.col)} <span class="small muted">ج.م</span></b>
+          </div>`).join('')}</div>
         </div>
         <div class="card">
           <div class="card-head"><h2>آخر ٦ شهور</h2></div>
-          <div class="scroll-x"><table class="table">
-            <thead><tr><th>الشهر</th><th>متوقع</th><th>محصّل</th><th>متأخر</th><th>مصروفات</th><th>الصافي</th></tr></thead>
-            <tbody>${mrows.map(r => `<tr>
-              <td>${monthLabel(r.m)}</td><td>${money(r.exp)}</td><td><b>${money(r.col)}</b></td>
-              <td>${money(r.due)}</td><td>${money(r.sp)}</td>
-              <td><b style="color:${r.col - r.sp >= 0 ? 'var(--green)' : 'var(--red)'}">${money(r.col - r.sp)}</b></td></tr>`).join('')}</tbody>
-          </table></div>
+          <div class="list">${mrows.map(r => `<div class="li">
+            <div style="flex:1;min-width:0"><div class="name">${monthLabel(r.m)}</div>
+              <div class="meta">متوقع ${money(r.exp)} · محصّل ${money(r.col)} · متأخر ${money(r.due)} · مصروفات ${money(r.sp)}</div></div>
+            <b style="white-space:nowrap;color:${r.col - r.sp >= 0 ? 'var(--green)' : 'var(--red)'}">${money(r.col - r.sp)} <span class="small muted">ج.م</span></b>
+          </div>`).join('')}</div>
         </div>`;
     }
 
