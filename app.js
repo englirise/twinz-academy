@@ -206,7 +206,8 @@ const ICONS = {
   mywork: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16v13H4z"/><path d="M9 7V4h6v3"/><path d="M4 12h16"/></svg>',
   scan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 8V5a1 1 0 0 1 1-1h3M20 8V5a1 1 0 0 0-1-1h-3M4 16v3a1 1 0 0 0 1 1h3M20 16v3a1 1 0 0 1-1 1h-3"/><path d="M7 12h10"/></svg>',
   report: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
-  log: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 4h13l3 3v13H4z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>'
+  log: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 4h13l3 3v13H4z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>',
+  dues: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/><path d="M3.5 3.5 6 6"/></svg>'
 };
 
 function navItems() {
@@ -222,6 +223,7 @@ function navItems() {
   if (r === 'owner' || r === 'secretary' || r === 'teacher') items.push({ id: 'exams', label: 'الامتحانات', icon: 'exams' });
   if (r === 'owner' || r === 'secretary') {
     items.push({ id: 'money', label: 'التحصيل', icon: 'money' });
+    items.push({ id: 'dues', label: 'المتأخرات', icon: 'dues' });
     items.push({ id: 'cash', label: 'الخزنة', icon: 'cash' });
   }
   if (r === 'owner') items.push({ id: 'settle', label: 'تسوية المدرسين', icon: 'report' });

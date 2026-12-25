@@ -1,0 +1,252 @@
+/* Twinz Academy — views: المتأخرات وحسابات السنتر */
+(function () {
+  const ymOf = (iso) => String(iso || '').slice(0, 7);
+  const shiftMonth = (key, n) => {
+    const [y, m] = String(key).split('-').map(Number);
+    const d = new Date(y, m - 1 + n, 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  };
+  const diffMonths = (a, b) => {
+    const [ya, ma] = String(a).split('-').map(Number);
+    const [yb, mb] = String(b).split('-').map(Number);
+    return (yb - ya) * 12 + (mb - ma);
+  };
+  const monthEnd = (key) => {
+    const [y, m] = String(key).split('-').map(Number);
+    const d = new Date(y, m, 0);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+
+  window.VIEWS.dues = async function (main) {
+    const months = (S.settings.months && S.settings.months.length) ? S.settings.months : [monthKey()];
+    const cur = months.includes(S.cache.duesMonth) ? S.cache.duesMonth : (months.includes(monthKey()) ? monthKey() : months[months.length - 1]);
+    S.cache.duesMonth = cur;
+    const tab = S.cache.duesTab || 'arrears';
+    const groupId = S.cache.duesGroup || '';
+    const today = todayISO();
+
+    main.innerHTML = `
+      <div class="page-head"><div class="grow"><h1>المتأخرات والحسابات</h1><p>مين عليه فلوس، ولكل مجموعة، وحساب الشهر</p></div></div>
+      <div class="toolbar">
+        <select class="input" id="dMonth">${months.map(m => `<option value="${m}" ${m === cur ? 'selected' : ''}>${monthLabel(m)}</option>`).join('')}</select>
+        <select class="input" id="dGroup"><option value="">كل المجموعات</option>
+          ${S.groups.map(g => `<option value="${g.id}" ${g.id === groupId ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>
+        <button class="btn ${tab === 'arrears' ? '' : 'ghost'} sm" data-tab="arrears">المتأخرات</button>
+        <button class="btn ${tab === 'accounts' ? '' : 'ghost'} sm" data-tab="accounts">حسابات الشهر</button>
+        <div class="grow"></div>
+        <button class="btn ghost sm" id="dPrint">طباعة</button>
+      </div>
+      <div id="dStats" class="grid stats" style="margin-bottom:16px"></div>
+      <div id="dBody"><div class="card"><div class="empty">جارٍ التحميل…</div></div></div>`;
+
+    let studs = [], pays = [], exps = [];
+    try {
+      const sixAgo = shiftMonth(monthKey(), -5);
+      const [a, b, c] = await Promise.all([
+        q(sb.from('students').select('id,name,code,group_id,parent_phone,phone,created_at').eq('active', true).order('name')),
+        q(sb.from('payments').select('student_id,month,gross,discount,paid,covers_until,voided,paid_at').eq('voided', false)),
+        q(sb.from('expenses').select('title,amount,category,spent_on').gte('spent_on', sixAgo + '-01'))
+      ]);
+      studs = a; pays = b; exps = c || [];
+    } catch (e) {
+      $('#dBody').innerHTML = `<div class="card"><div class="warn">تعذر تحميل البيانات: ${esc(e.message || e)}</div></div>`;
+      return;
+    }
+
+    const gOf = (id) => S.groups.find(g => g.id === id) || null;
+    const gname = (id) => (gOf(id) || {}).name || 'بدون مجموعة';
+    const feeOf = (s) => Number((gOf(s.group_id) || {}).monthly_fee || 0);
+
+    const cov = {};
+    const paidOf = {};           // paidOf[studentId][month] = paid
+    const monthTotals = {};      // monthTotals[month] = { paid, disc }
+    pays.forEach(p => {
+      if (p.covers_until && (!cov[p.student_id] || p.covers_until > cov[p.student_id])) cov[p.student_id] = p.covers_until;
+      const m = p.month || ymOf(p.paid_at);
+      if (!m) return;
+      paidOf[p.student_id] = paidOf[p.student_id] || {};
+      paidOf[p.student_id][m] = (paidOf[p.student_id][m] || 0) + Number(p.paid || 0);
+      monthTotals[m] = monthTotals[m] || { paid: 0, disc: 0 };
+      monthTotals[m].paid += Number(p.paid || 0);
+      monthTotals[m].disc += Number(p.discount || 0);
+    });
+
+    function behind(s) {
+      const c = cov[s.id];
+      if (c && c >= today) return { months: 0, from: null, last: c };
+      const start = c ? shiftMonth(ymOf(c), 1) : (ymOf(s.created_at) || monthKey());
+      const n = Math.max(0, diffMonths(start, monthKey()) + 1);
+      return { months: n, from: start, last: c || null };
+    }
+
+    const rows = studs
+      .filter(s => !groupId || s.group_id === groupId)
+      .map(s => {
+        const b = behind(s);
+        const fee = feeOf(s);
+        return { s, fee, months: b.months, from: b.from, last: b.last, due: fee * b.months };
+      })
+      .filter(r => r.months > 0)
+      .sort((a, b) => b.due - a.due);
+
+    const totalDue = rows.reduce((a, r) => a + r.due, 0);
+    const groupRows = studs.filter(s => !groupId || s.group_id === groupId);
+    const expected = groupRows.reduce((a, s) => a + feeOf(s), 0);
+    const collectedCur = groupRows.reduce((a, s) => a + ((paidOf[s.id] || {})[cur] || 0), 0);
+    const oldest = rows.reduce((a, r) => Math.max(a, r.months), 0);
+
+    if (tab === 'arrears') {
+      $('#dStats').innerHTML = [
+        statCard('money', 'i-red', 'إجمالي المتأخرات', money(totalDue) + ' <span class="small muted">ج.م</span>', `${rows.length} طالب من ${groupRows.length}`),
+        statCard('money', 'i-gold', 'متأخر ' + monthLabel(cur), money(Math.max(0, expected - collectedCur)) + ' <span class="small muted">ج.م</span>', `متوقع ${money(expected)} · محصّل ${money(collectedCur)}`),
+        statCard('attendance', 'i-navy', 'أقدم تأخر', oldest ? oldest + ' شهر' : '—', oldest ? 'أقصى مدة متأخرة' : 'كله مسدد')
+      ].join('');
+    } else {
+      const expsCur = exps.filter(x => ymOf(x.spent_on) === cur);
+      const spent = expsCur.reduce((a, x) => a + Number(x.amount || 0), 0);
+      const discCur = groupRows.reduce((a, s) => a + pays.filter(p => p.student_id === s.id && p.month === cur).reduce((x, p) => x + Number(p.discount || 0), 0), 0);
+      $('#dStats').innerHTML = [
+        statCard('money', 'i-green', 'محصّل ' + monthLabel(cur), money(collectedCur) + ' <span class="small muted">ج.م</span>', `خصومات ${money(discCur)} ج.م`),
+        statCard('money', 'i-red', 'متأخر ' + monthLabel(cur), money(Math.max(0, expected - collectedCur)) + ' <span class="small muted">ج.م</span>', `متوقع ${money(expected)} ج.م`),
+        statCard('cash', 'i-gold', 'مصروفات الشهر', money(spent) + ' <span class="small muted">ج.م</span>', `${expsCur.length} مصروف`),
+        statCard('report', 'i-navy', 'الصافي', money(collectedCur - spent) + ' <span class="small muted">ج.م</span>', 'محصّل − مصروفات')
+      ].join('');
+    }
+
+    if (!rows.length) {
+      $('#dBody').innerHTML = `<div class="card"><div class="empty">مفيش متأخرات — كل الطلاب مسددين 🎉</div></div>`;
+      wire();
+      return;
+    }
+
+    if (tab === 'arrears') {
+      const listHtml = rows.map(r => {
+        const s = r.s;
+        const phone = String(s.parent_phone || s.phone || '').replace(/\D/g, '');
+        return `<div class="li">
+          <div style="flex:1;min-width:0">
+            <div class="name">${esc(s.name)} <span class="code">${esc(s.code)}</span></div>
+            <div class="meta">${esc(gname(s.group_id))} · ${r.last ? 'مدفوع لحد ' + esc(monthLabel(ymOf(r.last))) : 'ولا مرة دفع'}</div>
+          </div>
+          <span class="chip red">${r.months} شهر</span>
+          <b style="white-space:nowrap">${money(r.due)} <span class="small muted">ج.م</span></b>
+          ${phone ? `<button class="btn ghost sm" data-wa="${s.id}">تذكير</button>` : ''}
+          <button class="btn sm" data-collect="${s.id}">تحصيل</button>
+        </div>`;
+      }).join('');
+
+      const byGroup = {};
+      rows.forEach(r => {
+        const k = r.s.group_id || 'none';
+        byGroup[k] = byGroup[k] || { name: gname(r.s.group_id), n: 0, amount: 0, months: 0 };
+        byGroup[k].n++; byGroup[k].amount += r.due; byGroup[k].months += r.months;
+      });
+      const gsum = Object.values(byGroup).sort((a, b) => b.amount - a.amount);
+
+      $('#dBody').innerHTML = `
+        <div class="card" style="margin-bottom:16px">
+          <div class="card-head"><h2>متأخرات المجموعات</h2><div class="grow"></div><span class="chip">${gsum.length} مجموعة</span></div>
+          <div class="scroll-x"><table class="table">
+            <thead><tr><th>المجموعة</th><th>طلاب متأخرين</th><th>مجموع الشهور</th><th>المبلغ</th></tr></thead>
+            <tbody>${gsum.map(g => `<tr>
+              <td>${esc(g.name)}</td><td>${g.n}</td><td>${g.months}</td>
+              <td><b>${money(g.amount)}</b> ج.م</td></tr>`).join('')}</tbody>
+            <tfoot><tr><td><b>الإجمالي</b></td><td>${rows.length}</td><td>${gsum.reduce((a, g) => a + g.months, 0)}</td><td><b>${money(totalDue)}</b> ج.م</td></tr></tfoot>
+          </table></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>مين عليه فلوس</h2><div class="grow"></div><span class="chip red">${money(totalDue)} ج.م</span></div>
+          <div class="list">${listHtml}</div>
+        </div>`;
+    } else {
+      const expsCur = exps.filter(x => ymOf(x.spent_on) === cur);
+      const spent = expsCur.reduce((a, x) => a + Number(x.amount || 0), 0);
+      const gtable = S.groups.filter(g => !groupId || g.id === groupId).map(g => {
+        const list = studs.filter(s => s.group_id === g.id);
+        const exp = list.reduce((a, s) => a + Number(g.monthly_fee || 0), 0);
+        const col = list.reduce((a, s) => a + ((paidOf[s.id] || {})[cur] || 0), 0);
+        const pct = exp ? Math.round(col / exp * 100) : 0;
+        return { g, n: list.length, exp, col, pct };
+      }).filter(r => r.n);
+      const monthKeys = [];
+      for (let i = 5; i >= 0; i--) monthKeys.push(shiftMonth(cur, -i));
+      const mrows = monthKeys.map(m => {
+        const exp = groupRows.reduce((a, s) => a + feeOf(s), 0);
+        const col = monthTotals[m] ? monthTotals[m].paid : 0;
+        const sp = exps.filter(x => ymOf(x.spent_on) === m).reduce((a, x) => a + Number(x.amount || 0), 0);
+        return { m, exp, col, sp, due: Math.max(0, exp - col) };
+      });
+
+      $('#dBody').innerHTML = `
+        <div class="card" style="margin-bottom:16px">
+          <div class="card-head"><h2>حساب المجموعات — ${monthLabel(cur)}</h2></div>
+          <div class="scroll-x"><table class="table">
+            <thead><tr><th>المجموعة</th><th>طلاب</th><th>متوقع</th><th>محصّل</th><th>متأخر</th><th>نسبة التحصيل</th></tr></thead>
+            <tbody>${gtable.map(r => `<tr>
+              <td>${esc(r.g.name)}</td><td>${r.n}</td><td>${money(r.exp)}</td><td><b>${money(r.col)}</b></td>
+              <td>${money(Math.max(0, r.exp - r.col))}</td>
+              <td><span class="chip ${r.pct >= 100 ? 'green' : r.pct >= 60 ? 'gold' : 'red'}">${r.pct}%</span></td></tr>`).join('')}</tbody>
+          </table></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>آخر ٦ شهور</h2></div>
+          <div class="scroll-x"><table class="table">
+            <thead><tr><th>الشهر</th><th>متوقع</th><th>محصّل</th><th>متأخر</th><th>مصروفات</th><th>الصافي</th></tr></thead>
+            <tbody>${mrows.map(r => `<tr>
+              <td>${monthLabel(r.m)}</td><td>${money(r.exp)}</td><td><b>${money(r.col)}</b></td>
+              <td>${money(r.due)}</td><td>${money(r.sp)}</td>
+              <td><b style="color:${r.col - r.sp >= 0 ? 'var(--green)' : 'var(--red)'}">${money(r.col - r.sp)}</b></td></tr>`).join('')}</tbody>
+          </table></div>
+        </div>`;
+    }
+
+    function wire() {
+      const mSel = $('#dMonth');
+      if (mSel) mSel.onchange = () => { S.cache.duesMonth = mSel.value; route(); };
+      const gSel = $('#dGroup');
+      if (gSel) gSel.onchange = () => { S.cache.duesGroup = gSel.value; route(); };
+      main.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { S.cache.duesTab = b.dataset.tab; route(); });
+      main.querySelectorAll('[data-collect]').forEach(b => b.onclick = () => go('money'));
+      main.querySelectorAll('[data-wa]').forEach(b => b.onclick = () => {
+        const r = rows.find(x => x.s.id === b.dataset.wa);
+        if (!r) return;
+        const txt = `تذكير بخصوص اشتراك ${r.s.name}\n` +
+          `المجموعة: ${gname(r.s.group_id)}\n` +
+          `فاضل ${money(r.due)} ج.م عن ${r.months} شهر` +
+          `${r.from ? ' (من ' + monthLabel(r.from) + ')' : ''}\n` +
+          `— ${(S.center && S.center.name) || ''}`;
+        const link = waLink(r.s.parent_phone || r.s.phone, txt);
+        if (link) window.open(link, '_blank');
+      });
+      const p = $('#dPrint');
+      if (p) p.onclick = () => printSheet(rows, totalDue, cur);
+    }
+
+    function printSheet(list, total, month) {
+      const body = list.map(r => `<tr>
+        <td>${esc(r.s.name)}</td><td>${esc(r.s.code)}</td><td>${esc(gname(r.s.group_id))}</td>
+        <td>${r.last ? esc(monthLabel(ymOf(r.last))) : '—'}</td>
+        <td>${r.months}</td><td><b>${money(r.due)}</b></td>
+        <td>${esc(r.s.parent_phone || '')}</td></tr>`).join('');
+      const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>المتأخرات — ${esc(monthLabel(month))}</title>
+      <style>body{font-family:'Cairo',Arial,sans-serif;padding:26px;color:#0F1B2D}
+      .brand{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #0B1B33;padding-bottom:10px;margin-bottom:14px}
+      .logo{font-weight:800;font-size:18px} .muted{color:#6B7A90;font-size:12px}
+      table{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}
+      th,td{border:1px solid #E4EAF3;padding:8px;text-align:right} th{background:#F4F6FA}
+      tfoot td{font-weight:800;background:#F9FAFC}</style></head><body>
+      <div class="brand"><div style="display:flex;align-items:center;gap:10px"><img src="${esc(logoURL())}" style="height:40px"><div class="logo">${esc((S.center && S.center.name) || '')}</div></div>
+        <div class="muted">كشف المتأخرات — ${esc(monthLabel(month))} · ${esc(dateLabel(todayISO()))}</div></div>
+      <table><thead><tr><th>الطالب</th><th>الكود</th><th>المجموعة</th><th>مدفوع لحد</th><th>شهور</th><th>المستحق</th><th>ولي الأمر</th></tr></thead>
+      <tbody>${body || '<tr><td colspan="7">مفيش متأخرات</td></tr>'}</tbody>
+      <tfoot><tr><td colspan="5">الإجمالي</td><td>${money(total)}</td><td></td></tr></tfoot></table>
+      </body></html>`;
+      const w = window.open('', '_blank');
+      if (!w) return toast('المتصفح منع نافذة الطباعة', 'bad');
+      w.document.write(html); w.document.close();
+      setTimeout(() => { try { w.focus(); w.print(); } catch (e) {} }, 400);
+    }
+
+    wire();
+  };
+})();
