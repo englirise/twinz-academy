@@ -46,18 +46,18 @@ window.VIEWS.students = async function (main) {
       <thead><tr><th>الطالب</th><th>الكود</th><th>المجموعة</th><th class="hide-mobile">موبايل الطالب</th><th class="hide-mobile">ولي الأمر</th><th></th></tr></thead>
       <tbody>${list.map(s => `<tr data-id="${s.id}">
         <td><b>${esc(s.name)}</b>${s.active ? '' : ' <span class="chip warn">متوقف</span>'}</td>
-        <td><span class="code">${esc(s.code)}</span></td>
+        <td><span class="code" style="white-space:nowrap">${esc(s.code)}</span></td>
         <td>${esc(gname(s.group_id))}${(S.branches || []).length && (S.groups.find(x => x.id === s.group_id) || {}).branch_id ? `<div class="small muted">${esc((S.branches.find(b => b.id === (S.groups.find(x => x.id === s.group_id) || {}).branch_id) || {}).name || '')}</div>` : ''}</td>
         <td class="hide-mobile mono">${esc(s.phone || '—')}</td>
         <td class="hide-mobile mono">${esc(s.parent_phone || '—')}</td>
-        <td class="right nowrap"><button class="btn ghost sm" data-card="${s.id}">كارت</button>
-          <button class="btn ghost sm" data-stmt="${s.id}">كشف حساب</button>
-          <button class="btn ghost sm" data-grep="${s.id}">تقرير ولي الأمر</button>
-          <button class="btn ghost sm" data-wa="${s.id}">واتساب</button>
-          ${isAdmin ? `<button class="btn ghost sm" data-login="${s.id}">${s.user_id ? 'باسورد' : 'حساب'}</button>` : ''}
-          ${isAdmin ? `<button class="btn ghost sm" data-edit="${s.id}">تعديل</button>` : ''}
-          ${isOwner && s.active ? `<button class="btn ghost sm" data-pause="${s.id}">إيقاف</button>` : ''}
-          ${isOwner && !s.active ? `<button class="btn sm" data-resume="${s.id}">تفعيل</button>` : ''}</td>
+        <td class="right" style="white-space:normal"><button class="btn ghost sm" style="margin:2px" data-card="${s.id}">كارت</button>
+          <button class="btn ghost sm" style="margin:2px" data-stmt="${s.id}">كشف حساب</button>
+          <button class="btn ghost sm" style="margin:2px" data-grep="${s.id}">تقرير ولي الأمر</button>
+          <button class="btn ghost sm" style="margin:2px" data-wa="${s.id}">واتساب</button>
+          ${isAdmin ? `<button class="btn ghost sm" style="margin:2px" data-login="${s.id}">${s.user_id ? 'باسورد' : 'حساب'}</button>` : ''}
+          ${isAdmin ? `<button class="btn ghost sm" style="margin:2px" data-edit="${s.id}">تعديل</button>` : ''}
+          ${isOwner && s.active ? `<button class="btn ghost sm" style="margin:2px" data-pause="${s.id}">إيقاف</button>` : ''}
+          ${isOwner && !s.active ? `<button class="btn sm" style="margin:2px" data-resume="${s.id}">تفعيل</button>` : ''}</td>
       </tr>`).join('')}</tbody></table></div>
       <div class="row small muted" style="padding:10px 16px;border-top:1px solid var(--line)">${list.length} طالب</div>`;
   }

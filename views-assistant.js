@@ -82,7 +82,9 @@
       const total = rows.reduce((a, r) => a + r.due, 0);
       if (!rows.length) return { text: 'مفيش حد متأخر دلوقتي — كل الطلاب مسددين.', list: [] };
       return {
-        text: `فيه **${rows.length} طالب** عليهم متأخرات بإجمالي **${money(total)} ج.م**.`,
+        text: rows.length === 1
+          ? `فيه **طالب واحد** عليه متأخرات بإجمالي **${money(total)} ج.م**.`
+          : `فيه **${rows.length} طالب** عليهم متأخرات بإجمالي **${money(total)} ج.م**.`,
         list: rows.slice(0, 6).map(r => `${r.s.name} — ${r.months} شهر · ${money(r.due)} ج.م`),
         more: rows.length > 6 ? `وفيه ${rows.length - 6} غيرهم — شوف شاشة المتأخرات.` : ''
       };
