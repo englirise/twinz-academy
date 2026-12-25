@@ -107,7 +107,7 @@ window.VIEWS.settings = async function (main) {
     renderIconBox();
   loadBackups();
   loadNotifs();
-  loadLinks();
+  setTimeout(loadLinks, 250);
     $('#iconFile').onchange = async (ev) => {
       const f = ev.target.files && ev.target.files[0];
       if (!f) return;
