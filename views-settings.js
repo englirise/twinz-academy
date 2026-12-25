@@ -108,6 +108,7 @@ window.VIEWS.settings = async function (main) {
   loadBackups();
   loadNotifs();
   setTimeout(loadLinks, 250);
+  setTimeout(loadLinks, 900);
     $('#iconFile').onchange = async (ev) => {
       const f = ev.target.files && ev.target.files[0];
       if (!f) return;
@@ -139,9 +140,9 @@ window.VIEWS.settings = async function (main) {
 
 
   async function loadLinks() {
-    const box = $('#linkBox');
-    if (!box) { console.warn('linkBox missing'); return; }
-    try { return await loadLinksInner(box); } catch (e) { box.innerHTML = '<div class="small" style="color:#C0392B">خطأ: ' + esc(e.message || e) + '</div>'; }
+    const box = document.querySelectorAll('#linkBox');
+    if (!box.length) return;
+    return await loadLinksInner(box[box.length - 1]);
   }
 
   async function loadLinksInner(box) {
