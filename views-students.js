@@ -13,7 +13,9 @@ window.VIEWS.students = async function (main) {
         <input class="input" id="stuSearch" placeholder="ابحث بالاسم أو الكود أو الموبايل"></div>
       <select class="input" id="stuGroup"><option value="">كل المجموعات</option>
         ${S.groups.map(g => `<option value="${g.id}">${esc(g.name)}</option>`).join('')}</select>
-      <select class="input" id="stuStatus"><option value="active">النشطين</option><option value="all">الكل</option><option value="archived">المؤرشفين</option></select>
+      <select class="input" id="stuStatus"><option value="active">النشطين</option><option value="paused">المتوقفين</option><option value="all">الكل</option></select>
+      ${(S.branches || []).length ? `<select class="input" id="stuBranch"><option value="">كل الفروع</option>
+        ${S.branches.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join('')}</select>` : ''}
       <button class="btn ghost sm" id="exportBtn">تصدير</button>
     </div>
     <div class="card" id="stuWrap"><div class="empty">جارٍ التحميل…</div></div>`;
@@ -23,14 +25,16 @@ window.VIEWS.students = async function (main) {
     let query = sb.from('students').select('*').order('name');
     const st = $('#stuStatus').value;
     if (st === 'active') query = query.eq('active', true);
-    if (st === 'archived') query = query.eq('active', false);
+    if (st === 'paused') query = query.eq('active', false);
     rows = await q(query);
     render();
   }
   function filtered() {
     const term = ($('#stuSearch').value || '').trim().toLowerCase();
     const g = $('#stuGroup').value;
-    return rows.filter(r => (!g || r.group_id === g) &&
+    const br = $('#stuBranch') ? $('#stuBranch').value : '';
+    const branchOf = (groupId) => (S.groups.find(x => x.id === groupId) || {}).branch_id || null;
+    return rows.filter(r => (!br || branchOf(r.group_id) === br) && (!g || r.group_id === g) &&
       (!term || String(r.name).toLowerCase().includes(term) || String(r.code).includes(term) || String(r.phone || '').includes(term) || String(r.parent_phone || '').includes(term)));
   }
   function gname(id) { const g = S.groups.find(x => x.id === id); return g ? g.name : '—'; }
@@ -41,9 +45,9 @@ window.VIEWS.students = async function (main) {
     $('#stuWrap').innerHTML = `<div class="scroll-x"><table class="table">
       <thead><tr><th>الطالب</th><th>الكود</th><th>المجموعة</th><th class="hide-mobile">موبايل الطالب</th><th class="hide-mobile">ولي الأمر</th><th></th></tr></thead>
       <tbody>${list.map(s => `<tr data-id="${s.id}">
-        <td><b>${esc(s.name)}</b>${s.active ? '' : ' <span class="chip red">مؤرشف</span>'}</td>
+        <td><b>${esc(s.name)}</b>${s.active ? '' : ' <span class="chip warn">متوقف</span>'}</td>
         <td><span class="code">${esc(s.code)}</span></td>
-        <td>${esc(gname(s.group_id))}</td>
+        <td>${esc(gname(s.group_id))}${(S.branches || []).length && (S.groups.find(x => x.id === s.group_id) || {}).branch_id ? `<div class="small muted">${esc((S.branches.find(b => b.id === (S.groups.find(x => x.id === s.group_id) || {}).branch_id) || {}).name || '')}</div>` : ''}</td>
         <td class="hide-mobile mono">${esc(s.phone || '—')}</td>
         <td class="hide-mobile mono">${esc(s.parent_phone || '—')}</td>
         <td class="right nowrap"><button class="btn ghost sm" data-card="${s.id}">كارت</button>
@@ -52,13 +56,17 @@ window.VIEWS.students = async function (main) {
           <button class="btn ghost sm" data-wa="${s.id}">واتساب</button>
           ${isAdmin ? `<button class="btn ghost sm" data-login="${s.id}">${s.user_id ? 'باسورد' : 'حساب'}</button>` : ''}
           ${isAdmin ? `<button class="btn ghost sm" data-edit="${s.id}">تعديل</button>` : ''}
-          ${isOwner && s.active ? `<button class="btn danger sm" data-arch="${s.id}">أرشفة</button>` : ''}</td>
+          ${isOwner && s.active ? `<button class="btn ghost sm" data-pause="${s.id}">إيقاف</button>` : ''}
+          ${isOwner && !s.active ? `<button class="btn sm" data-resume="${s.id}">تفعيل</button>` : ''}</td>
       </tr>`).join('')}</tbody></table></div>
       <div class="row small muted" style="padding:10px 16px;border-top:1px solid var(--line)">${list.length} طالب</div>`;
   }
 
   main.oninput = (e) => { if (e.target.id === 'stuSearch') render(); };
-  main.onchange = (e) => { if (e.target.id === 'stuGroup' || e.target.id === 'stuStatus') load(); };
+  main.onchange = (e) => {
+    if (e.target.id === 'stuGroup' || e.target.id === 'stuStatus') load();
+    if (e.target.id === 'stuBranch') render();
+  };
   main.onclick = (e) => {
     if (e.target.id === 'addStudent') { window.openStudentForm(); return; }
     if (e.target.id === 'importBtn') { window.openImport(); return; }
@@ -75,14 +83,23 @@ window.VIEWS.students = async function (main) {
     if (lg) { const s = rows.find(r => r.id === lg.dataset.login); if (s) studentLogin(s); return; }
     const ed = e.target.closest('[data-edit]');
     if (ed) { window.openStudentForm(rows.find(r => r.id === ed.dataset.edit)); return; }
-    const ar = e.target.closest('[data-arch]');
-    if (ar) {
-      const s = rows.find(r => r.id === ar.dataset.arch);
-      confirmDlg('أرشفة طالب', `أرشفة «${esc(s.name)}»؟ مش هيتم حذف بياناته، وهيفضل في السجل.`, 'أرشفة', async () => {
+    const ps = e.target.closest('[data-pause]');
+    if (ps) {
+      const s = rows.find(r => r.id === ps.dataset.pause);
+      confirmDlg('إيقاف طالب', `إيقاف «${esc(s.name)}»؟ مش هيتم حذف أي بيانات — الحضور والمدفوعات والدرجات بتفضل، والطالب يظهر في «المتوقفين»، والمتأخرات بتقف عند الشهر اللي وقف فيه.`, 'إيقاف', async () => {
         const { error } = await sb.from('students').update({ active: false }).eq('id', s.id);
         if (error) return toast(error.message, 'bad');
-        toast('تمت الأرشفة', 'ok'); await load();
+        toast('الطالب اتوقف', 'ok'); await load();
       }, true);
+    }
+    const rs = e.target.closest('[data-resume]');
+    if (rs) {
+      const s = rows.find(r => r.id === rs.dataset.resume);
+      confirmDlg('تفعيل طالب', `تفعيل «${esc(s.name)}» من جديد؟ كل تاريخه القديم هيفضل زي ما هو، والمتأخرات هتتحسب من الشهر اللي رجع فيه.`, 'تفعيل', async () => {
+        const { error } = await sb.from('students').update({ active: true }).eq('id', s.id);
+        if (error) return toast(error.message, 'bad');
+        toast('الطالب رجع نشط', 'ok'); await load();
+      });
     }
   };
   window.__studentsReload = load;
@@ -291,6 +308,7 @@ async function openStatement(id) {
         <div class="card pad" style="box-shadow:none"><div class="small muted">المتبقي</div><b class="mono" style="font-size:18px;color:${Number(st.remaining) ? 'var(--red)' : 'var(--green)'}">${money(st.remaining)}</b></div>
       </div>
       <div class="small muted" style="margin:8px 0 12px">الاشتراك الشهري ${money(g ? g.monthly_fee : 0)} ج.م · متوقع ${st.months_expected} شهر من تاريخ الاشتراك${Number(st.discounts) ? ' · إجمالي الخصومات ' + money(st.discounts) : ''}</div>
+      <div id="pkgBox"></div>
       <div class="scroll-x" style="max-height:280px;overflow:auto"><table class="table">
         <thead><tr><th>إيصال</th><th>الشهر</th><th>ساري لحد</th><th>المبلغ</th><th>المدفوع</th><th>استلمها</th><th>التاريخ</th><th></th></tr></thead>
         <tbody>${rows || '<tr><td colspan="8" class="empty">مفيش دفعات</td></tr>'}</tbody>
@@ -312,6 +330,7 @@ async function openStatement(id) {
       <button class="btn gold" id="waStmt">إرسال واتساب</button>
       <button class="btn ghost" data-act="close-modal">إغلاق</button>`, { wide: true });
 
+  loadStudentPackages(id);
   $('#printStmt').onclick = () => printStatement(st);
   if (att && $('#attRep')) $('#attRep').onclick = () => openAttendanceReport(id, att);
   if ($('#grBtn')) $('#grBtn').onclick = () => { if (window.openGuardianReport) window.openGuardianReport(id); };
@@ -384,6 +403,97 @@ function absenceText(att, extra) {
   if (extra) lines.push(extra);
   return lines.join('\n');
 }
+
+/* ---------- الحصص والباكدجات ---------- */
+async function loadStudentPackages(studentId) {
+  const box = $('#pkgBox');
+  if (!box) return;
+  let list = [];
+  try { list = await callRpc('student_packages', { p_student: studentId }); } catch (e) { list = []; }
+  const live = (list || []).filter(p => !p.voided);
+  const remaining = live.reduce((a, p) => a + Number(p.remaining || 0), 0);
+  box.innerHTML = `
+    <div class="divider"></div>
+    <div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+      <b>الحصص والباكدجات</b>
+      <span class="chip ${remaining > 0 ? 'green' : 'warn'}">${remaining} حصة متبقية</span>
+      <div class="grow"></div>
+      <button class="btn sm" id="pkgNew">باكدج / حصة جديدة</button>
+    </div>
+    ${live.length ? `<div class="list" style="margin-top:6px">${live.map(p => {
+      const rem = Number(p.remaining || 0);
+      const title = p.title || (p.kind === 'single' ? 'حصة مفردة' : `باكدج ${p.sessions_total} حصص`);
+      return `<div class="li">
+        <div style="flex:1;min-width:0">
+          <div class="name">${esc(title)}</div>
+          <div class="meta">${p.sessions_used} من ${p.sessions_total} مستخدمة${p.expires_on ? ' · لحد ' + esc(p.expires_on) : ''}${Number(p.price) ? ' · ' + money(p.price) + ' ج.م' : ''}${Number(p.paid) ? ' (مدفوع ' + money(p.paid) + ')' : ''}</div>
+        </div>
+        <span class="chip ${rem > 0 ? 'green' : 'red'}">${rem > 0 ? rem + ' متبقية' : 'خلص'}</span>
+        ${rem > 0 ? `<button class="btn sm" data-pkguse="${p.id}">استخدام حصة</button>` : ''}
+      </div>`;
+    }).join('')}</div>` : '<div class="small muted" style="padding:8px 0">مفيش باكدجات للطالب ده — الباكدج بيسمح بعدد حصص محدد بدل الاشتراك الشهري.</div>'}`;
+  const nb = $('#pkgNew');
+  if (nb) nb.onclick = () => openPackageForm(studentId, () => loadStudentPackages(studentId));
+  box.querySelectorAll('[data-pkguse]').forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    try {
+      const r = await callRpc('package_use', { p_package: b.dataset.pkguse, p_note: null });
+      toast('اتخصمت حصة — فاضل ' + r.remaining, 'ok');
+      loadStudentPackages(studentId);
+    } catch (e) { toast(e.message || 'تعذر خصم الحصة', 'bad'); b.disabled = false; }
+  });
+}
+
+async function openPackageForm(studentId, onDone) {
+  let students = [];
+  if (!studentId) {
+    try {
+      students = await q(sb.from('students').select('id,name,code').eq('active', true).order('name'));
+    } catch (e) { students = []; }
+    if (!students.length) return toast('مفيش طلاب', 'bad');
+  }
+  openModal('باكدج / حصة جديدة', `
+    ${studentId ? '' : `<div class="field"><label>الطالب</label><select class="input" id="pk_student">
+      ${students.map(s => `<option value="${s.id}">${esc(s.name)} — ${esc(s.code)}</option>`).join('')}</select></div>`}
+    <div class="field"><label>النوع</label><select class="input" id="pk_kind">
+      <option value="package">باكدج حصص</option><option value="single">حصة مفردة</option></select></div>
+    <div class="field"><label>عدد الحصص</label><input class="input" id="pk_sessions" type="number" min="1" value="8" inputmode="numeric"></div>
+    <div class="field"><label>السعر (ج.م)</label><input class="input" id="pk_price" type="number" min="0" value="0" inputmode="numeric"></div>
+    <div class="field"><label>المدفوع (ج.م)</label><input class="input" id="pk_paid" type="number" min="0" value="0" inputmode="numeric"></div>
+    <div class="field"><label>ينتهي في (اختياري)</label><input class="input" id="pk_exp" type="date"></div>
+    <div class="field"><label>ملاحظة</label><input class="input" id="pk_note" placeholder="مثال: باكدج 8 حصص رياضة"></div>
+    <div class="small muted">الباكدج بيتخصم منه حصة كل ما تضغط «استخدام حصة» من كارت الطالب.</div>
+  `, `<button class="btn" id="pkSave">حفظ</button><button class="btn ghost" data-act="close-modal">إلغاء</button>`);
+
+  const kindSel = $('#pk_kind');
+  kindSel.onchange = () => {
+    if (kindSel.value === 'single') { $('#pk_sessions').value = 1; }
+    $('#pk_sessions').disabled = kindSel.value === 'single';
+  };
+  $('#pkSave').onclick = async () => {
+    const sid = studentId || ($('#pk_student') ? $('#pk_student').value : null);
+    if (!sid) return toast('اختار الطالب', 'bad');
+    const kind = kindSel.value;
+    const total = kind === 'single' ? 1 : Math.max(1, Number($('#pk_sessions').value || 1));
+    const payload = {
+      center_id: S.me.center_id, student_id: sid, kind,
+      title: $('#pk_note').value.trim() || null,
+      sessions_total: total, sessions_used: 0,
+      price: Number($('#pk_price').value || 0),
+      paid: Number($('#pk_paid').value || 0),
+      purchased_on: todayISO(),
+      expires_on: $('#pk_exp').value || null,
+      created_by: S.me.id
+    };
+    const btn = $('#pkSave'); btn.disabled = true;
+    const r = await sb.from('packages').insert(payload);
+    btn.disabled = false;
+    if (r.error) return toast(r.error.message, 'bad');
+    closeModal(); toast('تم حفظ الباكدج', 'ok');
+    if (onDone) onDone();
+  };
+}
+window.openPackageForm = openPackageForm;
 
 function waLink(phone, text) {
   const p = String(phone || '').replace(/\D/g, '');

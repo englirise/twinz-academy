@@ -1,5 +1,5 @@
 /* Twinz Academy — service worker (offline shell) */
-const CACHE = 'twinz-v47';
+const CACHE = 'twinz-v50';
 const CORE = [
   './',
   './index.html',
@@ -15,6 +15,7 @@ const CORE = [
   './views-phase4.js',
   './views-exams.js',
   './views-dues.js',
+  './views-assistant.js',
   './views-settle.js',
   './views-portal.js',
   './views-guardian.js',

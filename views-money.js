@@ -15,6 +15,7 @@ window.VIEWS.money = async function (main) {
         ${S.groups.map(g => `<option value="${g.id}" ${g.id === groupId ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>
       <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
         <input class="input" id="paySearch" placeholder="ابحث باسم الطالب أو الكود"></div>
+      <button class="btn ghost sm" id="pkgBtn">باكدج / حصة</button>
       <button class="btn ghost sm" id="newPay">تسجيل دفعة</button>
     </div>
     <div class="grid stats" id="payStats" style="margin-bottom:16px"></div>
@@ -125,6 +126,7 @@ window.VIEWS.money = async function (main) {
   main.oninput = (e) => { if (e.target.id === 'paySearch') render(); };
   main.onclick = (e) => {
     if (e.target.id === 'toggleVoided') { S.cache.showVoided = !S.cache.showVoided; route(); return; }
+    if (e.target.id === 'pkgBtn') { if (window.openPackageForm) window.openPackageForm(null); else toast('جرّب تاني بعد التحميل', 'bad'); return; }
     if (e.target.id === 'newPay') { openPayForm(students, cur); return; }
     const p = e.target.closest('[data-pay]');
     if (p) { openPayForm(students, cur, students.find(s => s.id === p.dataset.pay)); return; }
