@@ -26,6 +26,8 @@ window.VIEWS.settings = async function (main) {
     if (e.target.id === 'iconPick') { $('#iconFile').click(); return; }
     if (e.target.id === 'iconClear') { await saveAppIcon(null); return; }
     if (e.target.id === 'iconDown') { downloadIcons(); return; }
+    if (e.target.id === 'backupNow') { await backupNow(); return; }
+    if (e.target.dataset.bkdl) { await backupDownload(e.target.dataset.bkdl); return; }
     if (e.target.id === 'logoClear') { S.cache.logoNew = ''; renderLogoBox(); return; }
     if (e.target.id === 'addSubject') { addSubject(); return; }
     if (e.target.id === 'addTeacher') { teacherForm(); return; }
@@ -73,6 +75,10 @@ window.VIEWS.settings = async function (main) {
       <input type="file" id="iconFile" accept="image/*" class="hidden">
       <div class="small muted" style="margin-top:8px">عشان الأيقونة تظهر على التطبيق المثبّت على الموبايل، نزّل المقاسات وابعتها ليا وأنشرها في الريبو.</div>
       <div class="divider"></div>
+      <b>النسخ الاحتياطية</b>
+      <div class="small muted" style="margin:4px 0 8px">نسخة كاملة من كل بيانات السنتر بتتعمل تلقائيًا كل يوم 3 الفجر، وبنحتفظ بآخر 30 يوم. تقدر تنزّل أي نسخة عندك.</div>
+      <div id="backupBox"><div class="empty">جارٍ التحميل…</div></div>
+      <div class="divider"></div>
       <b>ألوان السنتر</b>
       <div class="row" style="gap:12px;margin-top:8px">
         <div class="field" style="flex:1"><label>اللون الأساسي</label><input type="color" class="input" id="c_primary" value="${esc(st.primary_color || '#0B1B33')}" style="height:44px;padding:4px"></div>
@@ -91,6 +97,7 @@ window.VIEWS.settings = async function (main) {
     S.cache.logoNew = undefined;
     renderLogoBox();
     renderIconBox();
+  loadBackups();
     $('#iconFile').onchange = async (ev) => {
       const f = ev.target.files && ev.target.files[0];
       if (!f) return;
@@ -114,6 +121,52 @@ window.VIEWS.settings = async function (main) {
   }
 
   function currentIcon() { return (S.settings && S.settings.app_icon) || null; }
+
+
+  async function loadBackups() {
+    const box = $('#backupBox');
+    if (!box) return;
+    let rows = [];
+    try { rows = await callRpc('backup_list', {}); } catch (e) { rows = []; }
+    if (!rows || !rows.length) {
+      box.innerHTML = `<div class="empty">مفيش نسخ لسه — دوس «خد نسخة دلوقتي».</div>
+        <button class="btn sm" id="backupNow" style="margin-top:8px">خد نسخة دلوقتي</button>`;
+      return;
+    }
+    box.innerHTML = `<div class="scroll-x" style="max-height:240px;overflow:auto"><table class="table">
+      <thead><tr><th>التاريخ</th><th>الحجم</th><th></th></tr></thead>
+      <tbody>${rows.map(b => `<tr>
+        <td class="small">${esc(String(b.created_at).slice(0, 16).replace('T', ' '))}</td>
+        <td class="small mono">${(Number(b.bytes) / 1024).toFixed(0)} KB</td>
+        <td class="right"><button class="btn ghost sm" data-bkdl="${b.id}">تنزيل</button></td>
+      </tr>`).join('')}</tbody></table></div>
+      <div class="row" style="margin-top:8px"><button class="btn sm" id="backupNow">خد نسخة دلوقتي</button>
+      <span class="small muted">${rows.length} نسخة محفوظة</span></div>`;
+  }
+
+  async function backupNow() {
+    const btn = $('#backupNow');
+    if (btn) { btn.disabled = true; btn.textContent = 'بيتعمل…'; }
+    try {
+      const r = await callRpc('backup_run_now', {});
+      toast('اتعملت نسخة ' + (r && r.bytes ? (Math.round(Number(r.bytes) / 1024) + ' KB') : ''), 'ok');
+    } catch (e) { toast(e.message, 'bad'); }
+    await loadBackups();
+  }
+
+  async function backupDownload(id) {
+    try {
+      const data = await callRpc('backup_get', { p_id: id });
+      if (!data) return toast('النسخة مش موجودة', 'bad');
+      const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'twinz-backup-' + String(id).slice(0, 8) + '.json';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      toast('بينزل…', 'ok');
+    } catch (e) { toast(e.message, 'bad'); }
+  }
 
   function renderIconBox() {
     const box = $('#iconBox');
