@@ -27,6 +27,8 @@ window.VIEWS.settings = async function (main) {
     if (e.target.id === 'iconClear') { await saveAppIcon(null); return; }
     if (e.target.id === 'iconDown') { downloadIcons(); return; }
     if (e.target.id === 'notifSave') { await notifSave(); return; }
+    if (e.target.dataset.linkcode) { await genLinkCode(e.target.dataset.linkcode); return; }
+    if (e.target.dataset.unlink) { await unlinkParent(e.target.dataset.unlink); return; }
     if (e.target.id === 'notifTest') { await notifTest(); return; }
     if (e.target.id === 'backupNow') { await backupNow(); return; }
     if (e.target.dataset.bkdl) { await backupDownload(e.target.dataset.bkdl); return; }
@@ -105,6 +107,7 @@ window.VIEWS.settings = async function (main) {
     renderIconBox();
   loadBackups();
   loadNotifs();
+  loadLinks();
     $('#iconFile').onchange = async (ev) => {
       const f = ev.target.files && ev.target.files[0];
       if (!f) return;
@@ -134,6 +137,44 @@ window.VIEWS.settings = async function (main) {
   const NOTIF_KINDS = { absent: 'غياب', late: 'تأخير', present: 'حضور', payment: 'دفعة', expiry: 'قرب انتهاء' };
   const NOTIF_STATUS = { queued: ['في الانتظار', ''], sent: ['اتبعت', 'green'], skipped: ['متخطى', 'gold'], failed: ['فشل', 'red'] };
 
+
+  async function loadLinks() {
+    const box = $('#linkBox');
+    if (!box) return;
+    let rows = [];
+    try { rows = await callRpc('parent_links_list', {}); } catch (e) { rows = []; }
+    if (!rows || !rows.length) {
+      box.innerHTML = '<div class="empty">مفيش طلاب لسه</div>';
+      return;
+    }
+    box.innerHTML = `<div class="scroll-x" style="max-height:240px;overflow:auto"><table class="table">
+      <thead><tr><th>الطالب</th><th>ولي الأمر</th><th>الحالة</th><th>الكود</th><th></th></tr></thead>
+      <tbody>${rows.map(r => `<tr>
+        <td class="small"><b>${esc(r.name)}</b><div class="muted">${esc(r.code || '')}</div></td>
+        <td class="small mono">${esc(r.parent_phone || '—')}</td>
+        <td>${r.linked ? '<span class="chip green">مربوط</span>' : '<span class="chip">مش مربوط</span>'}</td>
+        <td class="small mono">${r.link_code ? esc(r.link_code) : '—'}</td>
+        <td class="right nowrap">
+          <button class="btn ghost sm" data-linkcode="${r.student_id}">${r.link_code ? 'كود جديد' : 'كود'}</button>
+          ${r.linked ? `<button class="btn danger sm" data-unlink="${r.student_id}">فك الربط</button>` : ''}
+        </td></tr>`).join('')}</tbody></table></div>`;
+  }
+
+  async function genLinkCode(id) {
+    try {
+      const r = await callRpc('parent_link_code', { p_student: id });
+      toast('الكود: ' + r.code, 'ok');
+      try { if (navigator.clipboard) await navigator.clipboard.writeText(r.code); } catch (e) {}
+    } catch (e) { toast(e.message, 'bad'); }
+    await loadLinks();
+  }
+
+  async function unlinkParent(id) {
+    try { await callRpc('parent_unlink', { p_student: id }); toast('اتفك', 'ok'); }
+    catch (e) { toast(e.message, 'bad'); }
+    await loadLinks();
+  }
+
   async function loadNotifs() {
     const box = $('#notifBox');
     if (!box) return;
@@ -160,6 +201,13 @@ window.VIEWS.settings = async function (main) {
         <button class="btn ghost sm" id="notifTest">تجربة إشعار</button>
       </div>
       <div class="small muted" style="margin-top:8px">محتاج توكن بوت تيليجرام من @BotFather، وكل ولي أمر يربط مرة واحدة بكود.</div>
+      <div class="divider" style="margin-top:14px"></div>
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <b>ربط أولياء الأمور</b>
+        <a class="small" href="https://t.me/TwinzAcademyBot" target="_blank" rel="noopener">@TwinzAcademyBot</a>
+      </div>
+      <div class="small muted" style="margin:4px 0 8px">كل طالب له كود مرة واحدة. ولي الأمر يفتح البوت ويبعت الكود، وبكده يتربط ويستقبل الإشعارات.</div>
+      <div id="linkBox"><div class="empty">جارٍ التحميل…</div></div>
       <div class="scroll-x" style="max-height:260px;overflow:auto;margin-top:12px">
         <table class="table"><thead><tr><th>الوقت</th><th>النوع</th><th>الطالب</th><th>الرسالة</th><th>الحالة</th></tr></thead>
         <tbody>${(rows || []).length ? rows.map(n => {
