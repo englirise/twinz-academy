@@ -23,6 +23,9 @@ window.VIEWS.settings = async function (main) {
     const dc = e.target.closest('[data-delcat]');
     if (dc) { await delCategory(Number(dc.dataset.delcat)); return; }
     if (e.target.id === 'logoPick') { $('#logoFile').click(); return; }
+    if (e.target.id === 'iconPick') { $('#iconFile').click(); return; }
+    if (e.target.id === 'iconClear') { await saveAppIcon(null); return; }
+    if (e.target.id === 'iconDown') { downloadIcons(); return; }
     if (e.target.id === 'logoClear') { S.cache.logoNew = ''; renderLogoBox(); return; }
     if (e.target.id === 'addSubject') { addSubject(); return; }
     if (e.target.id === 'addTeacher') { teacherForm(); return; }
@@ -64,6 +67,12 @@ window.VIEWS.settings = async function (main) {
       <div id="logoBox"></div>
       <input type="file" id="logoFile" accept="image/*" class="hidden">
       <div class="divider"></div>
+      <b>أيقونة التطبيق</b>
+      <div class="small muted" style="margin:4px 0 8px">أيقونة الموبايل اللي بتظهر على شاشة الجهاز. بنقصّها مربعة ونسيب هامش أمان، وبتتحدّث فورًا في المتصفح.</div>
+      <div id="iconBox"></div>
+      <input type="file" id="iconFile" accept="image/*" class="hidden">
+      <div class="small muted" style="margin-top:8px">عشان الأيقونة تظهر على التطبيق المثبّت على الموبايل، نزّل المقاسات وابعتها ليا وأنشرها في الريبو.</div>
+      <div class="divider"></div>
       <b>ألوان السنتر</b>
       <div class="row" style="gap:12px;margin-top:8px">
         <div class="field" style="flex:1"><label>اللون الأساسي</label><input type="color" class="input" id="c_primary" value="${esc(st.primary_color || '#0B1B33')}" style="height:44px;padding:4px"></div>
@@ -81,6 +90,16 @@ window.VIEWS.settings = async function (main) {
 
     S.cache.logoNew = undefined;
     renderLogoBox();
+    renderIconBox();
+    $('#iconFile').onchange = async (ev) => {
+      const f = ev.target.files && ev.target.files[0];
+      if (!f) return;
+      try {
+        const ic = await iconFromFile(f);
+        const ok = await saveAppIcon(ic);
+        if (ok) toast('الأيقونة اتحدّثت', 'ok');
+      } catch (err) { toast('تعذر قراءة الصورة', 'bad'); }
+    };
     $('#logoFile').onchange = async (ev) => {
       const f = ev.target.files && ev.target.files[0];
       if (!f) return;
@@ -92,6 +111,72 @@ window.VIEWS.settings = async function (main) {
 
   function currentLogo() {
     return S.cache.logoNew !== undefined ? S.cache.logoNew : ((S.settings && S.settings.logo) || '');
+  }
+
+  function currentIcon() { return (S.settings && S.settings.app_icon) || null; }
+
+  function renderIconBox() {
+    const box = $('#iconBox');
+    if (!box) return;
+    const ic = currentIcon();
+    box.innerHTML = `<div class="row" style="gap:12px;align-items:center">
+      <img src="${esc(ic ? ic.i192 : 'icon-192.png')}" style="width:74px;height:74px;border-radius:18px;border:1px solid var(--line);background:#fff">
+      <div class="row" style="gap:8px;flex-wrap:wrap">
+        <button class="btn sm" id="iconPick">اختيار أيقونة</button>
+        ${ic ? `<button class="btn ghost sm" id="iconDown">تنزيل المقاسات</button><button class="btn ghost sm" id="iconClear">امسح الأيقونة</button>` : ''}
+      </div>
+    </div>`;
+  }
+
+  function iconFromFile(file) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => {
+        const im = new Image();
+        im.onload = () => {
+          const side = Math.min(im.width, im.height);
+          const sx = (im.width - side) / 2, sy = (im.height - side) / 2;
+          const make = (px, pad) => {
+            const cv = document.createElement('canvas');
+            cv.width = px; cv.height = px;
+            const cx = cv.getContext('2d');
+            cx.fillStyle = '#0B1B33'; cx.fillRect(0, 0, px, px);
+            const inner = Math.round(px * (1 - pad * 2));
+            const off = Math.round((px - inner) / 2);
+            cx.drawImage(im, sx, sy, side, side, off, off, inner, inner);
+            return cv.toDataURL('image/png');
+          };
+          resolve({ i192: make(192, 0.03), i512: make(512, 0.03), m512: make(512, 0.14), at: new Date().toISOString() });
+        };
+        im.onerror = () => reject(new Error('image'));
+        im.src = r.result;
+      };
+      r.onerror = () => reject(new Error('read'));
+      r.readAsDataURL(file);
+    });
+  }
+
+  async function saveAppIcon(ic) {
+    const { error } = await sb.from('settings').upsert({ center_id: S.center.id, app_icon: ic }, { onConflict: 'center_id' });
+    if (error) { toast(error.message, 'bad'); return false; }
+    S.settings = { ...S.settings, app_icon: ic };
+    if (typeof applyAppIcon === 'function') applyAppIcon();
+    renderIconBox();
+    return true;
+  }
+
+  function downloadIcons() {
+    const ic = currentIcon();
+    if (!ic) return;
+    const save = (dataUrl, name) => {
+      const a = document.createElement('a');
+      a.href = dataUrl; a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+    };
+    save(ic.i192, 'icon-192.png');
+    setTimeout(() => save(ic.i512, 'icon-512.png'), 400);
+    setTimeout(() => save(ic.m512, 'icon-maskable-512.png'), 800);
+    toast('نزّلنا المقاسات التلاتة', 'ok');
   }
   function renderLogoBox() {
     const box = $('#logoBox');

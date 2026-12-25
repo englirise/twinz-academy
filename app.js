@@ -92,6 +92,21 @@ async function q(promise) {
 }
 
 /* ---------------- auth ---------------- */
+function applyAppIcon() {
+  const ic = (S.settings && S.settings.app_icon) || null;
+  if (!ic || !ic.i192) return;
+  const set = (rel, href) => {
+    let l = document.querySelector('link[rel="' + rel + '"]');
+    if (!l) { l = document.createElement('link'); l.rel = rel; document.head.appendChild(l); }
+    l.href = href;
+  };
+  set('icon', ic.i192);
+  set('apple-touch-icon', ic.i192);
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta && !meta.dataset.userSet) meta.content = '#0B1B33';
+}
+window.applyAppIcon = applyAppIcon;
+
 async function boot() {
   const { data } = await sb.auth.getSession();
   if (data && data.session) {
@@ -133,6 +148,7 @@ async function loadMe() {
   const w = await callRpc('whoami');
   if (!w || !w.profile || !w.profile.active) throw new Error('no profile');
   S.me = w.profile; S.center = w.center; S.teacher = w.teacher; S.settings = w.settings || {};
+  applyAppIcon();
   S.branches = w.branches || [];
   await loadRefs();
 }
