@@ -140,7 +140,11 @@ window.VIEWS.settings = async function (main) {
 
   async function loadLinks() {
     const box = $('#linkBox');
-    if (!box) return;
+    if (!box) { console.warn('linkBox missing'); return; }
+    try { return await loadLinksInner(box); } catch (e) { box.innerHTML = '<div class="small" style="color:#C0392B">خطأ: ' + esc(e.message || e) + '</div>'; }
+  }
+
+  async function loadLinksInner(box) {
     let rows = [];
     try { rows = await callRpc('parent_links_list', {}); } catch (e) { rows = []; }
     if (!rows || !rows.length) {
