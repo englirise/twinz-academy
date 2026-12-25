@@ -424,3 +424,24 @@ body:has(#installBtn:not(.hidden)) .install-btn { max-width: 320px; left: 50%; t
 .card.pad { padding: 18px; }
 .grid.stats { gap: 12px; }
 .empty { padding: 34px 20px; color: var(--muted); }
+
+/* ============================================================
+   v56 — تناسق بصري
+   ============================================================ */
+body { overscroll-behavior-x: none; -webkit-tap-highlight-color: rgba(11,27,51,.06); }
+.card-head h2 { font-size: 15.5px; margin: 0; letter-spacing: -.1px; }
+.card-head { min-height: 52px; }
+.page-head { margin-bottom: 16px; }
+.page-head h1 { font-size: 22px; }
+.grid.stats .stat, .grid.stats > .card { min-height: 92px; }
+.chip { min-height: 24px; }
+.empty { font-size: 13.5px; line-height: 1.7; }
+.divider { height: 1px; background: var(--line); margin: 14px 0; }
+@media(max-width:959px){
+  .page-head h1 { font-size: 20px; }
+  .card-head { padding: 12px 14px; }
+  .card.pad { padding: 14px; }
+  .grid.stats { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .grid.stats .stat, .grid.stats > .card { min-height: 84px; }
+  .li { padding: 12px 14px; }
+}

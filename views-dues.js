@@ -24,6 +24,8 @@
     const tab = S.cache.duesTab || 'arrears';
     const groupId = S.cache.duesGroup || '';
     const today = todayISO();
+    const bodyEl = () => $('#dBody');
+    const statEl = () => $('#dStats');
 
     main.innerHTML = `
       <div class="page-head"><div class="grow"><h1>المتأخرات والحسابات</h1><p>مين عليه فلوس، ولكل مجموعة، وحساب الشهر</p></div></div>
@@ -54,7 +56,7 @@
       ]);
       studs = a; pays = b; exps = c || []; logs = d || []; pkgs = e || [];
     } catch (e) {
-      $('#dBody').innerHTML = `<div class="card"><div class="warn">تعذر تحميل البيانات: ${esc(e.message || e)}</div></div>`;
+      if (bodyEl()) bodyEl().innerHTML =  `<div class="card"><div class="warn">تعذر تحميل البيانات: ${esc(e.message || e)}</div></div>`;
       return;
     }
 
@@ -134,13 +136,13 @@
 
     if (tab === 'followup') {
       const retDue = returning.reduce((a, r) => a + r.due, 0);
-      $('#dStats').innerHTML = [
+      if (statEl()) statEl().innerHTML =  [
         statCard('students', 'i-gold', 'رجوع بعد غياب', String(returning.length), 'طالب رجع ومحتاج متابعة'),
         statCard('money', 'i-red', 'عليهم متأخرات', money(retDue) + ' <span class="small muted">ج.م</span>', 'من الشهور اللي كانوا نشطين فيها'),
         statCard('attendance', 'i-navy', 'المتوقفين حاليًا', String(studs.filter(x => x.active === false).length), 'في فلتر المتوقفين')
       ].join('');
     } else if (tab === 'arrears') {
-      $('#dStats').innerHTML = [
+      if (statEl()) statEl().innerHTML =  [
         statCard('money', 'i-red', 'إجمالي المتأخرات', money(totalDue) + ' <span class="small muted">ج.م</span>', `${rows.length} طالب من ${groupRows.length}`),
         statCard('money', 'i-gold', 'متأخر الشهر', money(Math.max(0, expected - collectedCur)) + ' <span class="small muted">ج.م</span>', `متوقع ${money(expected)} · محصّل ${money(collectedCur)}`),
         statCard('attendance', 'i-navy', 'أقدم تأخر', oldest ? oldest + ' شهر' : '—', oldest ? 'أقصى مدة متأخرة' : 'كله مسدد')
@@ -151,7 +153,7 @@
       const discCur = groupRows.reduce((a, s) => a + pays.filter(p => p.student_id === s.id && p.month === cur).reduce((x, p) => x + Number(p.discount || 0), 0), 0);
       const pkgCur = pkgs.filter(p => !p.voided && ymOf(p.purchased_on) === cur);
       const pkgSum = pkgCur.reduce((a, p) => a + Number(p.paid || 0), 0);
-      $('#dStats').innerHTML = [
+      if (statEl()) statEl().innerHTML =  [
         statCard('money', 'i-green', 'محصّل الاشتراكات', money(collectedCur) + ' <span class="small muted">ج.م</span>', `خصومات ${money(discCur)} · ${monthLabel(cur)}`),
         statCard('money', 'i-gold', 'باكدجات', money(pkgSum) + ' <span class="small muted">ج.م</span>', `${pkgCur.length} باكدج/حصة`),
         statCard('money', 'i-red', 'متأخر الشهر', money(Math.max(0, expected - collectedCur)) + ' <span class="small muted">ج.م</span>', `متوقع ${money(expected)} ج.م`),
@@ -162,7 +164,7 @@
 
     if (tab === 'followup') {
       const ret = returning.slice().sort((a, b) => b.due - a.due);
-      $('#dBody').innerHTML = ret.length ? `<div class="card">
+      if (bodyEl()) bodyEl().innerHTML =  ret.length ? `<div class="card">
         <div class="card-head"><h2>رجوع بعد غياب</h2><div class="grow"></div><span class="chip gold">${ret.length} طالب</span></div>
         <div class="list">${ret.map(r => {
           const iv = r.intervals || [];
@@ -189,7 +191,7 @@
     }
 
     if (!rows.length) {
-      $('#dBody').innerHTML = `<div class="card"><div class="empty">مفيش متأخرات — كل الطلاب مسددين 🎉</div></div>`;
+      if (bodyEl()) bodyEl().innerHTML =  `<div class="card"><div class="empty">مفيش متأخرات — كل الطلاب مسددين 🎉</div></div>`;
       wire();
       return;
     }
@@ -219,7 +221,7 @@
       });
       const gsum = Object.values(byGroup).sort((a, b) => b.amount - a.amount);
 
-      $('#dBody').innerHTML = `
+      if (bodyEl()) bodyEl().innerHTML =  `
         <div class="card" style="margin-bottom:16px">
           <div class="card-head"><h2>متأخرات المجموعات</h2><div class="grow"></div><span class="chip">${gsum.length} مجموعة</span></div>
           <div class="list">${gsum.map(g => `<div class="li">
@@ -255,7 +257,7 @@
         return { m, exp, col, sp, pk, due: Math.max(0, exp - col) };
       });
 
-      $('#dBody').innerHTML = `
+      if (bodyEl()) bodyEl().innerHTML =  `
         <div class="card" style="margin-bottom:16px">
           <div class="card-head"><h2>حساب المجموعات — ${monthLabel(cur)}</h2></div>
           <div class="list">${gtable.map(r => `<div class="li" style="flex-wrap:wrap;row-gap:4px">
