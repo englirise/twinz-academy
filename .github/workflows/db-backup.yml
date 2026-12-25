@@ -1,0 +1,153 @@
+name: DB backup
+
+on:
+  schedule:
+    - cron: '0 1 * * *'   # 03:00 القاهرة
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install PostgreSQL 17 client
+        run: |
+          sudo sh -c 'echo "deb https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" > /etc/apt/sources.list.d/pgdg.list'
+          curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo gpg --dearmor -o /etc/apt/trusted.gpg.d/pgdg.gpg
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
+          /usr/lib/postgresql/17/bin/pg_dump --version
+
+      - name: Dump schema + data
+        env:
+          PGHOST: ${{ secrets.SUPABASE_DB_HOST }}
+          PGUSER: ${{ secrets.SUPABASE_DB_USER }}
+          PGPASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          PGDATABASE: postgres
+          PGSSLMODE: require
+        run: |
+          set -euo pipefail
+          OUT="twinz-db-$(date -u +%Y%m%d-%H%M).sql.gz"
+          /usr/lib/postgresql/17/bin/pg_dump \
+            --no-owner --no-privileges --no-comments \
+            --schema=public --schema=auth \
+            --format=plain | gzip -9 > "$OUT"
+          ls -l "$OUT"
+          echo "OUT=$OUT" >> "$GITHUB_ENV"
+
+      - name: Live row counts
+        env:
+          PGHOST: ${{ secrets.SUPABASE_DB_HOST }}
+          PGUSER: ${{ secrets.SUPABASE_DB_USER }}
+          PGPASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          PGDATABASE: postgres
+          PGSSLMODE: require
+        run: |
+          set -euo pipefail
+          psql -At -c "select 'students='||count(*) from public.students" \
+                     -c "select 'groups='||count(*) from public.groups" \
+                     -c "select 'attendance='||count(*) from public.attendance" \
+                     -c "select 'payments='||count(*) from public.payments" \
+                     -c "select 'exams='||count(*) from public.exams" \
+                     -c "select 'users='||count(*) from auth.users" > counts-live.txt
+          cat counts-live.txt
+
+      - name: Sanity check the dump
+        run: |
+          set -euo pipefail
+          gunzip -c "$OUT" | grep -q 'CREATE TABLE public.students' && echo "students table present"
+          gunzip -c "$OUT" | grep -q 'COPY auth.users' && echo "auth users present"
+          gunzip -c "$OUT" | grep -c 'CREATE TABLE' || true
+
+      - name: Upload backup artifact (30 days)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.OUT }}
+          path: |
+            ${{ env.OUT }}
+            counts-live.txt
+          retention-days: 30
+          if-no-files-found: error
+
+  restore-test:
+    needs: backup
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: restore_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 10
+    steps:
+      - name: Install PostgreSQL 17 client
+        run: |
+          sudo sh -c 'echo "deb https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" > /etc/apt/sources.list.d/pgdg.list'
+          curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo gpg --dearmor -o /etc/apt/trusted.gpg.d/pgdg.gpg
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
+
+      - name: Download the backup
+        uses: actions/download-artifact@v4
+        with:
+          pattern: twinz-db-*
+          merge-multiple: true
+
+      - name: Restore into a throwaway database
+        env:
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: restore_test
+        run: |
+          set -uo pipefail
+          # roles and schemas a Supabase dump expects
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          do $$ begin
+            if not exists (select 1 from pg_roles where rolname='anon') then create role anon nologin; end if;
+            if not exists (select 1 from pg_roles where rolname='authenticated') then create role authenticated nologin; end if;
+            if not exists (select 1 from pg_roles where rolname='service_role') then create role service_role nologin bypassrls; end if;
+            if not exists (select 1 from pg_roles where rolname='supabase_admin') then create role supabase_admin nologin; end if;
+            if not exists (select 1 from pg_roles where rolname='postgres') then create role postgres nologin superuser; end if;
+          end $$;
+          create schema if not exists extensions;
+          create extension if not exists pgcrypto;
+          create extension if not exists "uuid-ossp";
+          SQL
+          DUMP=$(ls twinz-db-*.sql.gz | head -1)
+          echo "restoring $DUMP"
+          gunzip -c "$DUMP" | psql -v ON_ERROR_STOP=0 --quiet 2> restore-errors.log || true
+          echo "--- restore errors (first 20) ---"
+          head -20 restore-errors.log || true
+          echo "--- restored row counts ---"
+          psql -At -c "select 'students='||count(*) from public.students" \
+                     -c "select 'groups='||count(*) from public.groups" \
+                     -c "select 'attendance='||count(*) from public.attendance" \
+                     -c "select 'payments='||count(*) from public.payments" \
+                     -c "select 'exams='||count(*) from public.exams" \
+                     -c "select 'users='||count(*) from auth.users" > counts-restored.txt
+          cat counts-restored.txt
+
+      - name: Compare with the live counts
+        run: |
+          set -euo pipefail
+          echo "live:";     cat counts-live.txt
+          echo "restored:"; cat counts-restored.txt
+          if diff <(sort counts-live.txt) <(sort counts-restored.txt); then
+            echo "RESTORE OK — row counts match the live database"
+          else
+            echo "RESTORE MISMATCH"; exit 1
+          fi
+
+      - name: Drop the throwaway database
+        if: always()
+        env:
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: psql -d postgres -c "drop database if exists restore_test with (force);" || true
