@@ -26,9 +26,17 @@
   }
 
   function monthExams(gr, month) {
-    const rows = (gr && gr.rows) || [];
+    const rows = (gr && gr.scores) || [];
     const inMonth = rows.filter(r => String(r.date || '').slice(0, 7) === month);
     return { list: inMonth, fallback: inMonth.length === 0, rows: inMonth.length ? inMonth : rows.slice(0, 3) };
+  }
+
+  function attStats(att) {
+    if (!att || att.attended == null) return { big: '—', sub: 'مفيش حصص مسجلة', pct: null };
+    const exp = Number(att.sessions_expected || 0);
+    const got = Number(att.attended || 0);
+    if (exp > 0 && got <= exp) return { big: got + ' / ' + exp, sub: (att.pct != null ? att.pct + '% من الحصص' : 'من الحصص'), pct: att.pct };
+    return { big: got + ' حصة', sub: 'المجموعة من غير جدول حصص', pct: null };
   }
 
   function pctChip(pct) {
@@ -82,13 +90,13 @@
         <div class="grid" style="grid-template-columns:repeat(3,1fr);gap:10px">
           <div class="card pad" style="box-shadow:none">
             <div class="small muted">الحضور</div>
-            <b class="mono" style="font-size:18px">${att.attended != null ? att.attended + ' / ' + att.sessions_expected : '—'}</b>
-            <div class="small muted">${att.pct != null ? att.pct + '% من الحصص' : 'مفيش حصص مسجلة'}</div>
+            <b class="mono" style="font-size:18px">${attStats(att).big}</b>
+            <div class="small muted">${attStats(att).sub}</div>
           </div>
           <div class="card pad" style="box-shadow:none">
             <div class="small muted">متوسط الدرجات</div>
             <b class="mono" style="font-size:18px">${d.gr && d.gr.average_pct != null ? d.gr.average_pct + '%' : '—'}</b>
-            <div class="small muted">${d.gr && d.gr.count ? 'من ' + d.gr.count + ' امتحان' : 'مفيش درجات'}</div>
+            <div class="small muted">${d.gr && d.gr.graded_count ? 'من ' + d.gr.graded_count + ' امتحان' : 'مفيش درجات'}</div>
           </div>
           <div class="card pad" style="box-shadow:none">
             <div class="small muted">المتبقي عليه</div>
@@ -100,7 +108,7 @@
         <div class="divider"></div>
         <div class="row" style="justify-content:space-between;align-items:center">
           <b>الحضور — ${mLabel(cur)}</b>
-          ${att.pct != null ? pctChip(att.pct) : ''}
+          ${attStats(att).pct != null ? pctChip(attStats(att).pct) : ''}
         </div>
         <div class="small muted" style="margin-top:6px">
           حضر ${att.present || 0}${att.late ? ' · متأخر ' + att.late : ''}${att.excused ? ' · بعذر ' + att.excused : ''} · غاب ${att.absent || 0}
@@ -159,7 +167,10 @@
     L.push(`تقرير شهري — ${center}`);
     L.push(`الطالب: ${s.name} (كود ${s.code})`);
     L.push(`المجموعة: ${g.name || '—'} · ${mLabel(cur)}`);
-    if (att && att.attended != null) L.push(`الحضور: ${att.attended} من ${att.sessions_expected} حصة (${att.pct}%)${Number(att.absent) ? ' — غاب ' + att.absent : ''}`);
+    if (att && att.attended != null) {
+      const a = attStats(att);
+      L.push(`الحضور: ${a.pct != null ? a.big + ' حصة (' + a.pct + '%)' : a.big}${Number(att.absent) ? ' — غاب ' + att.absent : ''}`);
+    }
     if (gr && gr.average_pct != null) L.push(`الدرجات: متوسط ${gr.average_pct}%${last ? ' — ' + last.name + ': ' + last.score + '/' + last.max_score : ''}`);
     L.push(`الحساب: ${stt.label}${stt.until ? ' لحد ' + stt.until : ''} — المتبقي ${money(st.remaining)} ج.م`);
     if (note) L.push(`ملاحظة: ${note}`);
@@ -202,7 +213,7 @@
       · ولي الأمر ${esc(s.parent_phone || '—')}</div>
 
     <div class="stats">
-      <div>الحضور<b>${att.attended != null ? att.attended + ' / ' + att.sessions_expected + ' (' + att.pct + '%)' : '—'}</b></div>
+      <div>الحضور<b>${attStats(att).pct != null ? attStats(att).big + ' (' + attStats(att).pct + '%)' : attStats(att).big}</b></div>
       <div>متوسط الدرجات<b>${gr && gr.average_pct != null ? gr.average_pct + '%' : '—'}</b></div>
       <div>المتبقي<b>${money(st.remaining)} ج.م</b></div>
     </div>
